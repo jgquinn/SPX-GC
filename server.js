@@ -828,6 +828,10 @@ app.use('/', ROUTEapp);
 const ROUTEccg = require('./routes/routes-casparcg.js');
 app.use('/CCG', ROUTEccg);
 
+const proxy = require('./utils/proxy.js');
+proxy.configureProxies( app );
+
+
 process.on('uncaughtException', function(err) {
   logger.error('Uncaught Exception: ' + err);
   if(err.errno === 'EADDRINUSE') {
