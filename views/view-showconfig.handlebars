@@ -9,9 +9,11 @@
   <script src="/js/axios.min.js"></script>
   <script src="/js/fontawesome.all.min.js"></script>
   <script src="/js/Sortable.min.js"></script>
+  <script src="/js/anime.min.js"></script>
   <script src="/js/socket.io.js"></script>
   <script src="/js/spx_gc.js"></script>
-  <title>GC | {{lang 'pagetitle.configshow'}}</title>
+  <script src="/js/spx_showConfig.js"></script>
+  <title>SPX | {{lang 'pagetitle.configshow'}}</title>
   <link rel="icon" type="image/png" href="/img/spx-gc.ico">
   <link rel="stylesheet" type="text/css" href="/css/spx_fonts.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_layout.css">
@@ -19,263 +21,7 @@
   <link rel="stylesheet" type="text/css" href="/css/spx_colors.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_accents.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_modal.css">
-  <script>
-
-
-    function removeExtraIndex(formNro)
-      {
-        //console.log('Removing extra index ' + formNro);
-        data={
-            showFolder: document.getElementById('showfolder').value,
-            ExtraIndex: formNro
-        };
-        post('config/removeExtra', data, 'post')
-      }
-
-    function removeTemplateIndex(formNro)
-      {
-        //console.log('Removing template index ' + formNro);
-        data={
-            showFolder: document.getElementById('showfolder').value,
-            TemplIndex: formNro
-        };
-        post('config/removeTemplate', data, 'post')
-      }
-
-    function reimportTemplateIndex(nro)
-      {
-        // This is like "add" but we add replaceIndex number
-        // to the date which forces the post handler to replace
-        // data index instead of adding a new one to the end.
-        let data={};
-        data.command = 'addtemplate';
-        data.curFolder = document.getElementById('curfolder').innerText;
-        data.template = document.getElementById('templateIndex' + nro).value;
-        data.showFolder = document.getElementById('showfolder').value;
-        data.replaceIndex = nro;
-        console.log('Sending request to reimport:', data);
-        post('', data, 'post');
-      }
-
-
-    function RenderFolder(data)
-      {
-        // will draw folder and files to the popup GUI
-
-        if (!data.folder){
-          console.log('Folder unknown');
-          return
-          }
-
-        document.getElementById('curfolder').innerText = data.folder.split("\\").join("/");
-        document.getElementById("folderList").innerHTML="";
-        document.getElementById("fileList").innerHTML="";
-        data.foldArr.forEach((folder,i) => {
-          var node = document.createElement("LI");
-          node.classList.add("filebrowser_folder");
-          // node.onclick = function() { alert('OPEN FOLDER ' + folder); };
-          var span = document.createElement("SPAN");
-          span.classList.add("icon");
-          span.classList.add("folder");
-          var textnode = document.createTextNode(folder + "/");
-          span.appendChild(textnode);
-          node.appendChild(span);
-          document.getElementById("folderList").appendChild(node);
-        });
-        data.fileArr.forEach((file,i) => {
-          var node = document.createElement("LI");
-          node.classList.add("filebrowser_file");
-          // node.onclick = function() { alert('CHOOSE FILE ' + file); };
-          var span = document.createElement("SPAN");
-          span.classList.add("icon");
-          span.classList.add("file");
-          var textnode = document.createTextNode(file);
-          span.appendChild(textnode);
-          node.appendChild(span);
-          document.getElementById("fileList").appendChild(node);
-        });
-        applyFileBrowserHandlers();
-      }
-
-
-      function FileBrowserOn() {
-        document.getElementById("overlay").style.display = "block";
-      }
-
-      function FileBrowserOff() {
-        document.getElementById("overlay").style.display = "none";
-      }
-
-
-      function navigateDeeper(targetFolderName)
-        {
-          let curFolder = document.getElementById('curfolder').innerText;
-          // console.log('Deeper',curFolder,targetFolderName);
-          openFolder(curFolder, targetFolderName)
-        }
-
-
-      function openFolder(fromFolder, toFolder)
-        {
-          // deselect files first
-          var fils = document.getElementsByClassName("filebrowser_file");
-          document.getElementById('btnChooseTemplate').style.opacity=0.2;
-          var fi;
-          for (fi = 0; fi < fils.length; fi++) {
-            fils[fi].classList.remove('selectedFile');
-          }
-          // console.log('Opening folder ' + folderName);
-          axios.post('/api/browseTemplates', {
-              curFolder: fromFolder,
-              tgtFolder: toFolder
-            })
-              .then(function (response) {
-                  // console.log(response);
-                  RenderFolder(response.data);
-
-              })
-              .catch(function (error) {
-                  console.log(error);
-              });
-        }
-
-
-      function highlightFile(e)
-        {
-          // Clicked
-          var fils = document.getElementsByClassName("filebrowser_file");
-          var fi;
-          for (fi = 0; fi < fils.length; fi++) {
-            fils[fi].classList.remove('selectedFile');
-          }
-          // console.log(e.target.parentElement);
-          setTimeout(function () { e.target.parentElement.classList.add('selectedFile'); }, 10);
-          document.getElementById('btnChooseTemplate').style.opacity=1;
-          showMessage(e.target.innerText);
-        }
-
-      function applyFileSelection(e)
-        {
-          // DblClicked to apply the selection
-          var fils = document.getElementsByClassName("filebrowser_file");
-          var fi;
-          for (fi = 0; fi < fils.length; fi++) {
-            fils[fi].classList.remove('selectedFile');
-          }
-          setTimeout(function () { e.target.parentElement.classList.add('selectedFile'); }, 10);
-          setTimeout(function () { openSelectedFile(); }, 50);
-        }
-
-
-      function addExtra(controltype)
-        {
-          // add button or togglebutton to the show
-          let data={};
-          data.command = 'addshowextra';
-          data.ftype = controltype;
-          data.curFolder = document.getElementById('curfolder').innerText;
-          data.showFolder = document.getElementById('showfolder').value;
-          post('', data, 'post');
-        }
-
-
-      function addShowScript()
-        {
-          // add scriptfile to the show
-          let data={};
-          data.command = 'addshowextrascript';
-          data.customscript = document.getElementById('customscript').value;
-          data.curFolder = document.getElementById('curfolder').innerText;
-          data.showFolder = document.getElementById('showfolder').value;
-          post('', data, 'post');
-        }
-
-      function openSelectedFile()
-        {
-          var fils = document.getElementsByClassName("filebrowser_file");
-          var fi;
-          for (fi = 0; fi < fils.length; fi++) {
-            if (fils[fi].classList.contains('selectedFile'))
-              {
-              let data={};
-              data.command = 'addtemplate';
-              data.curFolder = document.getElementById('curfolder').innerText;
-              data.template = fils[fi].innerText;
-              data.showFolder = document.getElementById('showfolder').value;
-              // alert('Fire baby burn: ' + data.template);
-              post('', data, 'post');
-              break;
-              }
-          }
-        }
-
-
-      function goUp()
-        {
-          let ConfigTemplateFolder = document.getElementById('templateroot').value.split("\\").join("/");
-          let pathItems = document.getElementById('curfolder').innerText.split("/");
-          pathItems.pop();
-          pathItems.pop();
-          let targetFolder = pathItems.join('/') + '/';
-
-          if (ConfigTemplateFolder.length > targetFolder.length ) {
-            showMessage(document.getElementById('templaterootmassage').value);
-            return;
-          }
-
-          // console.log('targetFolder',targetFolder);
-          openFolder(targetFolder, '');
-        }
-
-
-  function showMessage(msg)
-    {
-      document.getElementById('browserMessage').innerText=msg;
-      setTimeout('document.getElementById(\'browserMessage\').innerText="";', 2000);
-    }
-
-
-   function applyFileBrowserHandlers(){
-     // FILEBROWSER HANDLERS
-      var timer = 0;
-      var delay = 150;
-      var prevent = false;
-      var fols = document.getElementsByClassName("folder");
-      var fils = document.getElementsByClassName("file");
-      var fo;
-      for (fo = 0; fo < fols.length; fo++) {
-        fols[fo].addEventListener("dblclick", function() {
-          navigateDeeper(this.innerText);
-        });
-      }
-
-      var fi;
-      for (fi = 0; fi < fils.length; fi++) {
-        // Assign click handler with delay timer
-        fils[fi].addEventListener("click", function(e) {
-          timer = setTimeout(function() {
-            if (!prevent) {
-              highlightFile(e);
-            }
-            prevent = false;
-          }, delay);
-        });
-
-        // Assign dblClick handler with delay timer
-        fils[fi].addEventListener("dblclick", function(e) {
-          clearTimeout(timer);
-          prevent = true;
-          applyFileSelection(e);
-        });
-       } // end for
-}
-
-
-  </script>
-
-
 </head>
-
 
 <body onload="pageInit();" class="bg_body" onmouseover="tip('');">
 
@@ -294,7 +40,6 @@
 
     <div class="header">
       {{>header page="showconfig"}}
-
     </div><!-- header ended -->
 
 
@@ -331,116 +76,132 @@
 
           {{#each showconfig.templates}}
 
-          <div id="template{{@index}}">
-          <button class="collapsible bg_grey15 row_accent{{uicolor}}" type="button" onmouseover="tip('{{lang 'hover.confitem'}}');">
-              {{{nameFromTemplatePath relpath }}}
-              <SPAN style="background: #fff; padding: 0.1em 0.5em; border-radius: 0.5em; border: 0px solid yellow; float:right; opacity:0.3; color: #000">{{playlayer}} | {{webplayout}}</SPAN>
-            </button>
-          <div class="collapsiblecontent spxConfigHead" >
-            <form name="config{{@index}}" id="config{{@index}}" method="post" action="config/saveTemplate">
-            <input type="hidden" name="showFolder" value="{{../folder}}">
-            <input type="hidden" name="TemplIndex" value="{{@index}}">
-            <input type="hidden" name="templateData[DataFields]" value="{{{DataToJSONString DataFields}}}">
-            <table class="wide" style="border: 0px solid pink; border-spacing: 10px; border-collapse: separate;" border="0">
-              <tr>
-                <td><span class="spxConfigHead">{{lang 'config.templatefile'}}</span></td>
-                <td><input type="text" class="wide bg_grey15 cfg" id="templateIndex{{@index}}" placeholder="Template file" name="templateData[relpath]" value="{{relpath}}" onmouseover="tip('{{lang 'hover.templatepath'}}');"></td>
-              </tr>
-              <tr>
-                <td><span class="spxConfigHead">{{lang 'config.description'}}</span></td>
-                <td><input type="text" class="wide bg_grey15 cfg" placeholder="Description" name="templateData[description]" value="{{description}}" onmouseover="tip('{{lang 'hover.templatedescr'}}');"></td>
-              </tr>
-              <tr>
-                <td><span class="spxConfigHead">{{lang 'config.inputfields'}}</span></td>
-                <td onmouseover="tip('{{lang 'hover.fields'}}');">
-                  <span class="spxConfigHead">
-                    {{DataFields.length}} {{lang 'general.pcs'}}:  
-                    {{#each DataFields}}
-                      &nbsp;{{title}}
-                    {{/each}}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td width="40%"><span class="spxConfigHead">{{lang 'config.ccgplayout'}}</span></td>
-                <td>
-                  <div class="" style="width: 100%; border: 0px solid blue;">
-                    <select style="width: 50%;" class="drop bg_grey15" name="templateData[playserver]"  onmouseover="tip('{{lang 'hover.ccgserver'}}');">
-                      {{{generateCasparCgPlayoutOptions playserver}}}
+            <div id="template{{@index}}">
+            <button class="collapsible bg_grey15 row_accent{{uicolor}}" type="button" onmouseover="tip('{{lang 'hover.confitem'}}');">
+                {{{nameFromTemplatePath relpath }}}
+                <SPAN style="background: #fff; padding: 0.1em 0.5em; border-radius: 0.5em; border: 0px solid yellow; float:right; opacity:0.3; color: #000">{{playlayer}} | {{webplayout}}</SPAN>
+              </button>
+            <div class="collapsiblecontent spxConfigHead" >
+              <form name="config{{@index}}" id="config{{@index}}" method="post" action="config/saveTemplate">
+              <input type="hidden" name="showFolder" value="{{../folder}}">
+              <input type="hidden" name="TemplIndex" value="{{@index}}">
+              <input type="hidden" name="templateData[DataFields]" value="{{{DataToJSONString DataFields}}}">
+              <table class="wide" style="border: 0px solid pink; border-spacing: 10px; border-collapse: separate;" border="0">
+                <tr>
+                  <td><span class="spxConfigHead">{{lang 'config.templatefile'}}</span></td>
+                  <td><input type="text" class="wide bg_grey15 cfg" id="templateIndex{{@index}}" placeholder="Template file" name="templateData[relpath]" value="{{relpath}}" onmouseover="tip('{{lang 'hover.templatepath'}}');"></td>
+                </tr>
+                <tr>
+                  <td><span class="spxConfigHead">{{lang 'config.description'}}</span></td>
+                  <td><input type="text" class="wide bg_grey15 cfg" placeholder="Description" name="templateData[description]" value="{{description}}" onmouseover="tip('{{lang 'hover.templatedescr'}}');"></td>
+                </tr>
+                <tr>
+                  <td><span class="spxConfigHead">{{lang 'config.inputfields'}}</span></td>
+                  <td onmouseover="tip('{{lang 'hover.fields'}}');">
+                    <span class="spxConfigHead">
+                      {{DataFields.length}} {{lang 'general.pcs'}}   
+                      <!-- removed in 1.0.14
+                      {{#each DataFields}}
+                        &nbsp;{{title}}
+                      {{/each}}
+                      -->
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="40%"><span class="spxConfigHead">{{lang 'config.ccgplayout'}}</span></td>
+                  <td>
+                    <div class="" style="width: 100%; border: 0px solid blue;">
+                      <select style="width: 50%;" class="drop bg_grey15" name="templateData[playserver]"  onmouseover="tip('{{lang 'hover.ccgserver'}}');">
+                        {{{generateCasparCgPlayoutOptions playserver}}}
+                      </select>
+                      <input style="width: 23%;" type="text" class="bg_grey15 cfg" onmouseover="tip('{{lang 'hover.ccgchannel'}}');" placeholder="Channel" name="templateData[playchannel]" value="{{playchannel}}">
+                      <input style="width: 23%;" type="text" class="bg_grey15 cfg" onmouseover="tip('{{lang 'hover.ccglayer'}}');" placeholder="Layer" name="templateData[playlayer]" value="{{playlayer}}">
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="40%"><span class="spxConfigHead">{{lang 'config.dataformat'}}</span></td>
+                  <td>
+                    <select class="wide drop bg_grey15" name="templateData[dataformat]" onmouseover="tip('{{lang 'hover.dataformat'}}');">
+                      {{{generateDataFormatOptions dataformat}}}
                     </select>
-                    <input style="width: 23%;" type="text" class="bg_grey15 cfg" onmouseover="tip('{{lang 'hover.ccgchannel'}}');" placeholder="Channel" name="templateData[playchannel]" value="{{playchannel}}">
-                    <input style="width: 23%;" type="text" class="bg_grey15 cfg" onmouseover="tip('{{lang 'hover.ccglayer'}}');" placeholder="Layer" name="templateData[playlayer]" value="{{playlayer}}">
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td width="40%"><span class="spxConfigHead">{{lang 'config.dataformat'}}</span></td>
-                <td>
-                  <select class="wide drop bg_grey15" name="templateData[dataformat]" onmouseover="tip('{{lang 'hover.dataformat'}}');">
-                     {{{generateDataFormatOptions dataformat}}}
-                  </select>
-                </td>
-              </tr>
-              <tr>
-                <td width="40%"><span class="spxConfigHead">{{lang 'config.webplayout'}}</span></td>
-                <td>
-                  <select class="wide drop bg_grey15" name="templateData[webplayout]" onmouseover="tip('{{lang 'hover.weblayer'}}');">
-                     {{{generateWebPlayoutOptions webplayout}}}
-                  </select>
-                </td>
-              </tr>
-              <tr>
-                <td width="40%"><span class="spxConfigHead">{{lang 'config.stopmode'}}</span></td>
-                <td>
-                  <select class="wide drop bg_grey15" name="templateData[out]" onmouseover="tip('{{lang 'hover.outmode'}}');">
-                     {{{generateOutOptions out}}}
-                  </select>
-                </td>
-              </tr>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="40%"><span class="spxConfigHead">{{lang 'config.webplayout'}}</span></td>
+                  <td>
+                    <select class="wide drop bg_grey15" name="templateData[webplayout]" onmouseover="tip('{{lang 'hover.weblayer'}}');">
+                      {{{generateWebPlayoutOptions webplayout}}}
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="40%"><span class="spxConfigHead">{{lang 'config.stopmode'}}</span></td>
+                  <td>
+                    <select class="wide drop bg_grey15" name="templateData[out]" onmouseover="tip('{{lang 'hover.outmode'}}');">
+                      {{{generateOutOptions out}}}
+                    </select>
+                  </td>
+                </tr>
 
 
-              <tr>
-                <td width="40%"><span class="spxConfigHead">{{lang 'config.coloraccent'}}</span></td>
-                <td  onmouseover="tip('{{lang 'hover.accent'}}');">
-                  {{{generateColorAccents uicolor @index}}}
-                </td>
-              </tr>
-            </table>
+                <tr>
+                  <td width="40%"><span class="spxConfigHead">{{lang 'config.coloraccent'}}</span></td>
+                  <td  onmouseover="tip('{{lang 'hover.accent'}}');">
+                    {{{generateColorAccents uicolor @index}}}
+                  </td>
+                </tr>
+
+
+                {{#if imported}}
+                  <tr>
+                    <td width="40%"><span class="spxConfigHead">{{lang 'config.updated'}}</span></td>
+                    <td  onmouseover="tip('{{lang 'hover.updated'}}');">
+                      <span class="spxConfigHead">
+                        {{{generateTimestamp imported}}}
+                      </span>
+                    </td>
+                  </tr>
+                {{/if}}
+
+
+              </table>
 
 
 
 
 
-            <table class="wide" style="padding: 10px; margin-bottom:10px;">
-              <tr>
-                <td width="25%">
-                  <button type="button"
-                    class="wide spxFlexItem btnsmall bg_grey10 ripple black"
-                    onclick="removeTemplateIndex({{@index}});"
-                    onmouseover="tip('{{lang 'hover.removetemplate'}}');"
-                    >{{lang 'button.deletetemplate'}}</button>
-                </td>
-                <td width="25%">
-                  <button type="button"
-                    class="wide spxFlexItem btnsmall bg_grey10 ripple black"
-                    onclick="reimportTemplateIndex({{@index}});"
-                    onmouseover="tip('{{lang 'hover.replacetemplate'}}');"
-                    >{{lang 'button.replacetemplate'}}</button>
-                </td>
-                <td>&nbsp;</td>
-                <td width="25%" class="aright">
-                  <button type="submit"
-                    class="wide spxFlexItem btnsmall bg_grey10 ripple black"
-                    onmouseover="tip('{{lang 'hover.saveprofile'}}');"
-                    >{{lang 'button.save'}}</button>
-                </td>
-              </tr>
-            </table>
-            </form>
+              <table class="wide" style="padding: 10px; margin-bottom:10px;">
+                <tr>
+                  <td width="25%">
+                    <button type="button"
+                      class="wide spxFlexItem btnsmall bg_grey10 ripple black"
+                      onclick="removeTemplateIndex({{@index}});"
+                      onmouseover="tip('{{lang 'hover.removetemplate'}}');"
+                      >{{lang 'button.deletetemplate'}}</button>
+                  </td>
+                  <td width="25%">
+                    <button type="button"
+                      class="wide spxFlexItem btnsmall bg_grey10 ripple black"
+                      onclick="reimportTemplateIndex({{@index}});"
+                      onmouseover="tip('{{lang 'hover.replacetemplate'}}');"
+                      >{{lang 'button.replacetemplate'}}</button>
+                  </td>
+                  <td>&nbsp;</td>
+                  <td width="25%" class="aright">
+                    <button type="submit"
+                      class="wide spxFlexItem btnsmall bg_grey10 ripple black"
+                      onmouseover="tip('{{lang 'hover.saveprofile'}}');"
+                      >{{lang 'button.save'}}</button>
+                  </td>
+                </tr>
+              </table>
+              </form>
 
-          </div><!--ended item -->
+            </div><!--ended item -->
 
-          </div><!-- index ended -->
+            </div><!-- index ended -->
           {{/each}}
           <!-- templates ended from showconfig =========================================================================  -->
 
@@ -457,7 +218,74 @@
             <button type="button" class="addbtn bg_blue ripple" onClick="ModalOn('fileoverlay');" onmouseover="tip('{{lang 'hover.browsetemplate'}}');">+</button>
           </div>
 
-          <BR>
+          <BR><BR>
+          <table class="wide" border=0>
+            <TR>
+              <td class="vmid tableheaderText">{{lang 'config.general'}}</td>
+              <td class="vmid tableheaderHelp aright" title="{{lang 'general.help'}}" onClick="help('projectgeneral');" onmouseover="tip('{{lang 'hover.help'}}');"><i class="far fa-question-circle"></i>&nbsp;</td>
+            </TR>
+          </table>
+          <hr class="h2hr"><!-- =========================================== -->
+          <div class="configGeneralContent spxConfigHead" >
+              <form name="configGeneral" id="configGeneral" method="post" action="config/saveGeneralSettings">
+                <input type="hidden" name="showFolder" value="{{folder}}">
+
+              <!-- background option -->
+                <table class="wide" style="border: 0px solid pink; border-spacing: 10px; border-collapse: separate;" border="0">
+                  <tr>
+                    <td width="50%"><span class="spxConfigHead">{{lang 'config.backgroundImage'}}</span></td>
+                    <td width="30%">
+                        <select style="width: 100%; color:#white; background-color: #656E7A;" class="drop" name="background"  onmouseover="tip('Choose an image');">
+                          <option value="">{{lang 'general.none'}} ({{lang 'color.transparent'}})</option>
+                          <option class="generalSettingDropdown" disabled></option>
+                          <option class="generalSettingDropdown" disabled>{{lang 'config.optionalBgImage'}}:</option>
+                          <option class="generalSettingDropdown" disabled>ASSETS/media/images/hd</option>
+                          <option class="generalSettingDropdown" disabled></option>
+                            {{{ PopulateFilelistOptions 'media/images/hd' 'png' showconfig.general.background }}}
+                        </select>
+                    </td>
+                  <td width="20%">
+                    <button type="submit" onmouseover="tip('{{lang 'hover.cancelconfig'}}');" class="wide btn bg_grey10 ripple">SET</button>
+                  </td>
+                  </tr>
+                </table>
+            </form>
+          </div>
+          <BR><BR>
+
+          
+
+          <!-- project variables a future feature from 1.1.3 maybe? -->
+          <!-- 
+          <table class="wide" border=0>
+            <TR>
+              <td class="vmid tableheaderText">{{lang 'config.projectvariables'}}</td>
+              <td class="vmid tableheaderHelp aright" title="{{lang 'general.help'}}" onClick="help('projectvariables');" onmouseover="tip('{{lang 'hover.help'}}');"><i class="far fa-question-circle"></i>&nbsp;</td>
+            </TR>
+          </table>
+          <hr class="h2hr">
+          <div class="configGeneralContent" >
+            <table class="wide" style="border: 0px solid pink; border-spacing: 10px; border-collapse: separate;" border="0">
+                <tr>
+                  <td width="25%" class="spxTableHeadsmall">Variable description</td>
+                  <td width="25%" class="spxTableHeadsmall" align="right">Name: pcs&nbsp;&nbsp;&nbsp;</td>
+                  <td width="50%" class="spxTableHeadsmall">&nbsp;Value</td>
+                </tr>
+               {{#each showconfig.variables}}
+                <tr>
+                  <td width="25%"><span class="spxConfigHead">{{title}}</span></span></td>
+                  <td width="25%"><span class="spxConfigHead"><span class="prvar">{{prvar}}: {{{itemCount users}}}</span></span></td>
+                  <td width="50%"><input type="text" class="wide bg_grey15 cfg" id="templateIndex{{@index}}" name="templateData[relpath]" value="{{value}}" onmouseover="tip('{{lang 'hover.templatepath'}}');"></td>
+                </tr>
+              {{/each}}
+            </table>
+          </div>
+          <BR><BR>
+          -->
+
+
+
+
           <table class="wide" border=0>
             <TR>
               <td class="vmid tableheaderText">{{lang 'config.showextras'}}</td>
@@ -665,6 +493,7 @@
       }
 
       spxInit('');
+      heartbeat(206); // page identifier (was missing in 1.1.0)
       AppState("EDITING");
     }
   </script>

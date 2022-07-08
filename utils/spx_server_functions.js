@@ -1,5 +1,5 @@
 
-// ================== functions alphabetical order  ==================================================
+// SPX server functions
 
 const logger = require('./logger.js');
 const fs = require('fs');
@@ -9,13 +9,19 @@ const wavplayer = require('node-wav-player');
 const PlayoutCCG = require('./playout_casparCG.js');
 const glob = require("glob");
 const ip = require('ip')
-const { rejects } = require('assert');
 const axios = require('axios')
 const http = require('http');
+// ----------------------------------------- good until here
+// const { config } = require('process');
 
-const port = config.general.port || 5000;
-        
-let Connected=true; // used we messaging service
+if (!config.general) {
+  console.error('\n\n****\n\tDEV NOTE:\n\tCheck spx_server_functions.js file\n\theader for invalid imports\n***\n\n')
+  // This may happen is VSC adds phantom require statements above.
+  // How the f**k can I prevent that!?
+}
+
+const port = config.general.port || 5656;
+// let Connected=true; // used we messaging service // FIXME: Remove?
 
 // Use crypto instead of bcrypt:
 let crypto;
@@ -25,28 +31,44 @@ try {
   logger.warn('Crypto support is disabled!');
 }
 
-
 module.exports = {
+
+
+  httpGet: function (url) {
+    // A generic http/get sender utility
+    // used by heartbeat pusher
+    axios.get(url)
+    .then(function (response) {
+      return response
+    })
+    .catch(function (error) {
+      logger.error('spx_server_functions httpGet: ' + error);
+    });
+  }, // httpGet
+
 
   httpPost: function (JSONdata, endPoint) {
     // Send a http POST to an endpoint on the GC server.
+    // console.log('httpPost received', endPoint, JSONdata);
+    let JSONdata2 = JSON.stringify(JSONdata);
     try {
-      JSONdata = JSON.stringify(JSONdata);
+      //JSONdata = JSON.stringify(JSONdata);
       const options = { port: port, path: endPoint, method: 'POST', headers: {
           'Content-Type': 'application/json',
-          'Content-Length': JSONdata.length }
+          'Content-Length': JSONdata2.length
+        }
       }
       const httpreq = http.request(options, result => {
         result.on('data', d => {
           process.stdout.write(d)
-          return 'Sent request to server:' + port + ':' + endPoint + JSONdata
+          return 'Sent request to server:' + port + ':' + endPoint + JSONdata2
         })
       })
       httpreq.on('error', error => {
         logger.error(error)
         return error
       })
-      httpreq.write(JSONdata)
+      httpreq.write(JSONdata2)
       httpreq.end()
     } catch (error) {
       logger.error('ERROR in spx.httpPost()', error);
@@ -55,15 +77,12 @@ module.exports = {
   
   CCGServersConfigured: function () {
     // helper function which will return true / false
-    try {
-      let FirstServer = config.casparcg.servers;
-      logger.debug('CCGServersConfigured: Yes at least one CasparCG server in config.');
-      return true
-    } catch (error) {
-      logger.debug('CCGServersConfigured: No CasparCG servers available in config.');
+      if (config.casparCG && config.casparCG.servers && config.casparCG.servers.length > 0) {
+        return true;
+      } else {
       return false
     }
-  },
+  }, // CCGServersConfigured
 
   checkServerConnections: function () {
     try {
@@ -97,8 +116,7 @@ module.exports = {
     } catch (error) {
       logger.error('ERROR in spx.checkServerConnections()', error);
     }
-  },
-
+  }, // checkServerConnections
 
   duplicateFile: function (fileRefe, suffix) {
     // TODO: Tämä on kesken!
@@ -119,10 +137,8 @@ module.exports = {
       logger.error('spx.duplicateFile - Error while duplicating: ' + fileRefe + ': ' + error);    
       return false
     }
-  },
-
-
-
+  }, // duplicateFile
+ 
   fileNameFromPath: function (filepath) {
     // returns the last item from slashed string
     filepath.split("\\").join("/"); // force forward slashes
@@ -133,8 +149,7 @@ module.exports = {
     } else {
       return filepath
     }
-  },
-
+  }, // fileNameFromPath
 
   generateCollapsedHeadline: function (DataFields) {
         // (Added in 1.0.7)
@@ -207,9 +222,7 @@ module.exports = {
         //   html = '';
         // }
         return html
-    },
-
-
+  }, // generateCollapsedHeadline
 
   getFileList: function (FOLDER, EXTENSION) {
     try {
@@ -230,31 +243,47 @@ module.exports = {
       logger.error('ERROR in spx.getFileList (Folder: ' + FOLDER + ', Extension: ' + EXTENSION + '): ' + error);
       return false;
     }
-  }, // getJSONFileList ended
+  }, // getFileList ended
 
-
-
-
-    // collect system info for params for messaging functionality
-    getNotificationsMiddleware: async function(req,res,next){
+  getNotificationsMiddleware: async function(req,res,next) {
+    logger.verbose('DEPRECATION WARNING. spx.getNotificationsMiddleware() will be removed in future version.');
+    // Please note! Below code is duplicated! See spx.collectSPXInfo.
+    // This will probably be removed completely in v1.1.1
+    try {
       datarootSize()
       .then(function(sizeArr) {
+
+        let pform
+        if (global.env.product) {
+          pform = global.env.product.slice(0, 5) + global.env.version + '_' + process.platform; 
+        } else {
+          pform = process.platform; 
+        }
+
         let paramstring =""
         paramstring += "v="  + vers 
-        paramstring += "&o=" + lPad(process.platform, 8, ".")
+        paramstring += "&o=" + lPad(pform.replace(" ", "_"), 25, ".")
         paramstring += "&p=" + lPad(sizeArr[0],5, "0") 
         paramstring += "&r=" + lPad(sizeArr[1],5, "0") 
         paramstring += "&h=" + lPad(global.hwid.replace(" ", "_"), 25, ".")
         req.curVerInfo = paramstring;
         next();
       })
-    }, 
-
+    } catch (error) {
+      logger.error('Error in getNotificationsMiddleware: ' + error);
+      next(); // note! This will just HIDE THE PROBLEM from UI.
+    }
+  }, // getNotificationsMiddleware
 
   GetJsonData: function (fileref) {
     try {
       // require ..... Full file path
       // returns ..... File contents as a JSON object
+      if (!fs.existsSync(fileref)) {
+        logger.warn('Tried to read JSON from non-existing file ' + fileref)
+        return false;
+      }
+
       var contents = fs.readFileSync(fileref);
       return JSON.parse(contents);
     }
@@ -263,7 +292,6 @@ module.exports = {
       return (error);
     }
   }, // GetJsonData ended
-
 
   getJSONFileList: function (FOLDER) {
     try {
@@ -296,13 +324,12 @@ module.exports = {
     }
   }, // getJSONFileList ended
 
-
   getTemplateSourcePath: function () {
     // Added in 1.0.9 
     // Evaluate serversource from config > general.templatesource.
     // Supported values
     //  - 'casparcg-template-path' : Uses file protocol and CasparCG's template-path folder value during CassparCG playout
-    //  - 'spxgc-ip-address'       : Uses current SPX-GC server's IP address
+    //  - 'spx-ip-address'       : Uses current SPX-GC server's IP address
     //  - '
     //
     let TemplateSource = config.general.templatesource;
@@ -310,7 +337,7 @@ module.exports = {
     if ( TemplateSource == 'casparcg-template-path') {
       TemplateServer = "";
       logger.verbose('Using filesystem and caspar.config for template-path.');
-    } else if ( !TemplateSource || TemplateSource == 'spxgc-ip-address') {
+    } else if ( !TemplateSource || TemplateSource == 'spx-ip-address') {
       TemplateServer = 'http://' + ip.address(); // TODO: https one day? 
       logger.verbose('Using ip.address() for TemplateServer IP address: ' + TemplateServer);
     } else {
@@ -319,8 +346,7 @@ module.exports = {
       logger.verbose('A custom templateServer given in config. Using ' + TemplateServer);
     }
     return TemplateServer; // return empty for file system source or full server url with "http://" prefix
-  },
-
+  }, // getTemplateSourcePath
 
   hash: function (textToHash){
     // generate a hashed string using CRYPTO
@@ -332,7 +358,7 @@ module.exports = {
     let encrypted = cipher.update(textToHash, 'utf8', 'hex');
     encrypted += cipher.final('hex');
     return encrypted
-  },
+  }, // hash
 
   hashcompare: function (password, hash){
     // use bcrypt to compare given password to a hashed one
@@ -343,12 +369,12 @@ module.exports = {
 
     if (this.hash(password) == hash) { return true }
     return false;
-  },
+  }, // hashcompare
 
   lang: function (str) {
     try {
       const spxlangfile = config.general.langfile || 'english.json';
-      let langpath = path.join(this.getStartUpFolder(), 'locales', spxlangfile); // fails in pkg macOS
+      let langpath = path.join(this.getStartUpFolder(), 'locales', spxlangfile);
 
       var lang = require(langpath);
       json = 'lang.' + str;
@@ -357,258 +383,450 @@ module.exports = {
       logger.error('ERROR in spx.lang (str: ' + str + '): ' + error);
       return str + " missing from " + spxlangfile;
     }
-  },
+  }, // lang
 
-getStartUpFolder: function () {
-  // a workaround to resolve the path to the current startup folder
-  // on this runtime session (node vs binary pkg)
-  if ( process.pkg ) {
-      return path.resolve(process.execPath + '/..');
-  } else {
-      return process.cwd();
-  }
-},
+  getStartUpFolder: function () {
+    // a workaround to resolve the path to the current startup folder
+    // on this runtime session (node vs binary pkg)
+    if ( process.pkg ) {
+        return path.resolve(process.execPath + '/..');
+    } else {
+        return process.cwd();
+    }
+  }, // getStartUpFolder
 
 
-GetFilesAndFolders: function (datafolder) {
-  try {
-    // This is used by the AJAX function and returns a data object with folders
-    // and HTML files of a given sourcefolder
-    let data = {
-      folder: datafolder,
-      fileArr: [],
-      foldArr: []
-    };
+  GetSubfolders: async function (strFOLDER) {
+    // return a list of all subfolders in a given folder
+    // console.log('Trying to get subfolders of ' + strFOLDER);
+    try {
+      let FOLDER = path.normalize(strFOLDER);
+      return fs.readdirSync(FOLDER).filter(function (file) {
+        return fs.statSync(FOLDER+'/'+file).isDirectory();
+      });
+    }
+    catch (error) {
+      logger.error('Failed to read folder ' + strFOLDER + ': ' + error);
+      return (error);
+    }
+  }, // GetSubfolders
 
-    if (fs.existsSync(datafolder)) {
-      fs.readdirSync(datafolder).forEach((file, index) => {
-        const curPath = path.join(datafolder, file);
-        if (fs.lstatSync(curPath).isDirectory())
-          { 
-            // it is folder
-            data.foldArr.push(path.basename(curPath));
-          }
-        else
-          {
-          // it is file
-          let ext = path.extname(curPath).toUpperCase();
-          if (ext ==".HTM" || ext ==".HTML"){
-            data.fileArr.push(path.basename(curPath));        }
+
+  GetDataFiles: async function (FOLDERstr) {
+    // return a list of all json files in the dataroot folder
+    logger.debug("Getting json files from " + FOLDERstr + "...");
+    let FOLDER = path.normalize(FOLDERstr);
+    let jsonData = [];
+    try {
+      // console.log('reading',FOLDER);
+      
+      fs.readdirSync(FOLDER).forEach(file => {
+        let bname = path.basename(file, '.json');
+        let ext = path.extname(file).toUpperCase();
+        if (ext == ".JSON") {
+          // console.log('Filename', bname);
+          jsonData.push(bname);
         }
       });
-      
-      // Sort elements within arrays
-      data.fileArr.sort();
-      data.foldArr.sort();
-      return data;
+      return jsonData;
     }
-    else
-    {
-      return "not-found";
+    catch (error) {
+      logger.error('Failed to read folder ' + FOLDERstr + ': ' + error);
+      return ('Failed to read folder: ' + FOLDERstr);
     }
-    
-  } catch (error) {
-    logger.error('ERROR in spx.GetFilesAndFolders (datafolder: ' + datafolder + '): ' + error);
-    
-  }
-},
+  }, // GetDataFiles ended
+  
 
 
-playAudio: async function (wavFileName, msg=''){
+  GetFilesAndFolders: function (datafolder, filter='HTM') {
 
-  try {
-    // request ..... a name of soundFX
-    // return ...... plays audio on the server
-    // Usage ....... spx. -or- this.playAudio('beep.wav', 'Log message');
-    let cwd = this.getStartUpFolder();
-    let AudioFilePath = path.join(cwd, 'ASSETS', wavFileName);
+    try {
+      // This is used by the AJAX function and returns a data object with folders
+      // and HTML files of a given sourcefolder
+      let data = {
+        folder: datafolder,
+        fileArr: [],
+        foldArr: []
+      };
 
-    // EXTERNAL AUDIO PLAYER IS CURRENTLY DISABLED. -- See also view-appconfig.
-    // let AudioPlayPath = path.normalize(config.general.audioplayer);
-    // let AudioPlayOpts = config.general.playerflags;
-    // let AudioPlayExec = "\"" + AudioPlayPath + "\" " + AudioPlayOpts.replace('%FILE%', AudioFilePath);
-    // logger.debug('spx.PlayAudio - message: [' + msg + '] Audio command: ' + AudioPlayExec);
-    // const { exec } = require("child_process");
-    // exec(AudioPlayExec, (error, stdout, stderr) => {
-    //     if (error) {
-    //         console.log(`error: ${error.message}`);
-    //         return;
-    //     }
-    //     if (stderr) {
-    //         console.log(`stderr: ${stderr}`);
-    //         return;
-    //     }
-    //     console.log(`stdout: ${stdout}`);
-    // });
+      // FIXME: Try to improve in 1.1.1
+      // Trying to survive invalid datafolder path.
+      // This happens on a PC (at least) when re-importing templates.
+      if (!fs.existsSync(datafolder)) {
+        logger.verbose('GetFilesAndFolders got invalid path 1 "' + datafolder + '"')
+        datafolder = path.join(this.getStartUpFolder(),'/ASSETS/templates', datafolder);
+        logger.verbose('Trying failover #1: "' + datafolder + '"')
+      } // -------------------- lets hope it works ------------------------------------
 
-    wavplayer.play({
-      path: AudioFilePath,
-    }).then(() => {
-      logger.debug('spx.PlayAudio OK ['+ wavFileName +'], ref.message: [' + msg + '].');
-    }).catch((error) => {
-      logger.error('spx.PlayAudio Error ['+ wavFileName +'], ref.message: [' + msg + '], error: ' + error);
-    });
-    return; 
-  } catch (error) {
-    logger.error('ERROR in spx.playAudio (wavFileName: ' + wavFileName + ', ref: ' + msg + '): ' + error);
-  }
+      if (fs.existsSync(datafolder)) {
+        fs.readdirSync(datafolder).forEach((file, index) => {
+          const curPath = path.join(datafolder, file);
+          if (fs.lstatSync(curPath).isDirectory()) { 
+              // it is folder
+              data.foldArr.push(path.basename(curPath));
+            }
+          else {
+            // it is file
+            let ext = path.extname(curPath).toUpperCase();
+            let fil = filter.toUpperCase();
+            let fir = path.basename(curPath).charAt(0); // first character (dot files) Added in 1.1.0
 
+            if (fil === 'HTM' && ext ==".HTM" || ext ==".HTML" && fir != '.') {
+              data.fileArr.push(path.basename(curPath));
+            }
 
-
-},
-
-
-talk: async function (message){
-
-  logger.debug('FYI: spx.talk function is DISABLED. [' + message + ']')
-  return;
-
-  try {
-    // THIS ONLY WORKS ON WINDOWS!
-    // Usage:
-    //      this.talk('hello there');
-    //       spx.talk('All your base are belong to us');
-    var isWin = process.platform === "win32";
-    if (isWin==false){
-        logger.warn('Talk synthesis currently only works on Windows.');
-        return
+            if (fil === 'CSV' && ext ==".CSV" && fir != '.') {
+              data.fileArr.push(path.basename(curPath));
+            }
+          }
+        });
+        
+        // Sort elements within arrays
+        data.fileArr.sort();
+        data.foldArr.sort();
+        return data;
       }
-    let ScriptPath = path.join(this.getStartUpFolder(), 'utils/talk.vbs');
-    let Executable = "wscript " + ScriptPath + " " + message;
-    logger.debug('spx.Talk [' + message + ']');
-    const { exec } = require("child_process");
-    exec(Executable, (error, stdout, stderr) => {
-        if (error) {
-            console.log(`error: ${error.message}`);
-            return;
+      else {
+        return "not-found";
+      }
+      
+    } catch (error) {
+      logger.error('ERROR in spx.GetFilesAndFolders (datafolder: ' + datafolder + '): ' + error);
+    }
+  }, // GetFilesAndFolders
+
+  playAudio: async function (wavFileName, msg='') {
+    try {
+      // request ..... a name of soundFX
+      // return ...... plays audio on the server
+      // Usage ....... spx. -or- this.playAudio('beep.wav', 'Log message');
+      let cwd = this.getStartUpFolder();
+      let AudioFilePath = path.join(cwd, 'ASSETS', wavFileName);
+
+      // EXTERNAL AUDIO PLAYER IS CURRENTLY DISABLED. -- See also view-appconfig.
+      // let AudioPlayPath = path.normalize(config.general.audioplayer);
+      // let AudioPlayOpts = config.general.playerflags;
+      // let AudioPlayExec = "\"" + AudioPlayPath + "\" " + AudioPlayOpts.replace('%FILE%', AudioFilePath);
+      // logger.debug('spx.PlayAudio - message: [' + msg + '] Audio command: ' + AudioPlayExec);
+      // const { exec } = require("child_process");
+      // exec(AudioPlayExec, (error, stdout, stderr) => {
+      //     if (error) {
+      //         console.log(`error: ${error.message}`);
+      //         return;
+      //     }
+      //     if (stderr) {
+      //         console.log(`stderr: ${stderr}`);
+      //         return;
+      //     }
+      //     console.log(`stdout: ${stdout}`);
+      // });
+
+      wavplayer.play({
+        path: AudioFilePath,
+      }).then(() => {
+        logger.debug('spx.PlayAudio OK ['+ wavFileName +'], ref.message: [' + msg + '].');
+      }).catch((error) => {
+        logger.error('spx.PlayAudio Error ['+ wavFileName +'], ref.message: [' + msg + '], error: ' + error);
+      });
+      return; 
+    } catch (error) {
+      logger.error('ERROR in spx.playAudio (wavFileName: ' + wavFileName + ', ref: ' + msg + '): ' + error);
+    }
+
+
+
+  }, // playAudio
+
+  talk: async function (message){
+
+    logger.debug('FYI: spx.talk function is DISABLED. [' + message + ']')
+    return;
+
+    try {
+      // THIS ONLY WORKS ON WINDOWS!
+      // Usage:
+      //      this.talk('hello there');
+      //       spx.talk('All your base are belong to us');
+      var isWin = process.platform === "win32";
+      if (isWin==false){
+          logger.warn('Talk synthesis currently only works on Windows.');
+          return
         }
-        if (stderr) {
-            console.log(`stderr: ${stderr}`);
-            return;
-        }
-        // console.log(`stdout: ${stdout}`);
-    });
-  } catch (error) {
-    logger.error('ERROR in spx.talk (message: ' + message + '): ' + error);
-  }
-},
+      let ScriptPath = path.join(this.getStartUpFolder(), 'utils/talk.vbs');
+      let Executable = "wscript " + ScriptPath + " " + message;
+      logger.debug('spx.Talk [' + message + ']');
+      const { exec } = require("child_process");
+      exec(Executable, (error, stdout, stderr) => {
+          if (error) {
+              console.log(`error: ${error.message}`);
+              return;
+          }
+          if (stderr) {
+              console.log(`stderr: ${stderr}`);
+              return;
+          }
+          // console.log(`stdout: ${stdout}`);
+      });
+    } catch (error) {
+      logger.error('ERROR in spx.talk (message: ' + message + '): ' + error);
+    }
+  }, // talk
+
+  prettifyDate: function (d, presetName){
+    // prettify date format to a desired preset format
+    try {
+      let YEAR = d.getFullYear()
+      let MONT = (d.getMonth()+1).toString().padStart(2, '0')
+      let DNUM = d.getDate().toString().padStart(2, '0')
+      let HOUR = d.getHours().toString().padStart(2, '0')
+      let MINU = d.getMinutes().toString().padStart(2, '0')
+      let SECO = d.getSeconds().toString().padStart(2, '0')
+
+      switch (presetName) {
+        case 'YYYY-MM-DD-HHMMSS':
+          return YEAR + '-' + MONT + '-' + DNUM + '-' + HOUR + MINU + SECO; 
+          break;
+      
+        default:
+          return d
+          break;
+      }
+    } catch(error) {
+      logger.error('ERROR in spx.prettifyDate (d: ' + d + ', presetName: ' + presetName + ' ): ' + error);
+      return ""  
+    }
 
 
+  }, // prettifyDate
+
+  prettifyName: function (fullFilePath){
+    if (!fullFilePath) return "";
+    try {
+      // request ..... a long file name with some slashes ("c:/temp/some_file-name.html")
+      // return ...... nice name ("some file name")
+      // logger.debug('Prettifying ' + fullFilePath);
+      let slashedPath = fullFilePath.split("\\").join("/");
+      let items = slashedPath.split("/");
+      let templateName = items[items.length-1];
+      let niceStringOut = templateName;
+      niceStringOut = niceStringOut.replace(".html", "");
+      niceStringOut = niceStringOut.replace(".htm", "");
+      niceStringOut = niceStringOut.replace(".HTML", "");
+      niceStringOut = niceStringOut.replace(".HTM", "");
+      niceStringOut = niceStringOut.split("_").join(" ");
+      niceStringOut = niceStringOut.split("-").join(" ");
+      return niceStringOut;
+    } catch (error) {
+      logger.error('ERROR in spx.prettifyName (fullFilePath: ' + fullFilePath + '): ' + error);
+      return ""  
+    }
+  }, // prettifyName
+
+  renameRundown: function (orgfile, newname) {
+    // Rename a file:
+    // request ..... full original name (c:/temp/volvo.txt), new basename (toyota)
+    // returns ..... not much, it just does it
+    try {
+      return new Promise(resolve => {
+        let fldrname = path.dirname(orgfile);
+        let extename = path.extname(orgfile);
+        let renafile = path.normalize(path.join(fldrname, newname + extename));
+        fs.rename(orgfile, renafile, (err) => {
+              if (err) throw err;
+              logger.verbose('Rundown file ' + orgfile + ' was renamed to ' + renafile + '.');
+              global.rundownData = {}; // Added in 1.1.2
+              resolve()
+            });
+      })
+    } catch (error) {
+      logger.error('spx.renameRundown - Error while renaming: ' + orgfile + ': ' + error);    
+    }
+  }, // renameRundown
 
 
-prettifyName: function (fullFilePath){
-  if (!fullFilePath) return "";
-  try {
-    // request ..... a long file name with some slashes ("c:/temp/some_file-name.html")
-    // return ...... nice name ("some file name")
-    // logger.debug('Prettifying ' + fullFilePath);
-    let slashedPath = fullFilePath.split("\\").join("/");
-    let items = slashedPath.split("/");
-    let templateName = items[items.length-1];
-    let niceStringOut = templateName;
-    niceStringOut = niceStringOut.replace(".html", "");
-    niceStringOut = niceStringOut.replace(".htm", "");
-    niceStringOut = niceStringOut.replace(".HTML", "");
-    niceStringOut = niceStringOut.replace(".HTM", "");
-    niceStringOut = niceStringOut.split("_").join(" ");
-    niceStringOut = niceStringOut.split("-").join(" ");
-    return niceStringOut;
-  } catch (error) {
-    logger.error('ERROR in spx.prettifyName (fullFilePath: ' + fullFilePath + '): ' + error);
-    return ""  
-  }
-},
+  salt: function (length) {
+    // Generate a salt for hashing
+    // request ..... length of salt (16)
+    // returns ..... salt string
+    try {
+      let hex = crypto.randomBytes(Math.ceil(length/2))
+        .toString('hex')
+        .slice(0,length);
+      return this.rot(hex)
+    } catch (error) {
+      logger.error('ERROR in spx.salt (length: ' + length + '): ' + error);
+      return ""  
+    }
+  },
 
 
-renameRundown: function (orgfile, newname) {
-  // Rename a file:
-  // request ..... full original name (c:/temp/volvo.txt), new basename (toyota)
-  // returns ..... not much, it just does it
-  try {
-    return new Promise(resolve => {
-      let fldrname = path.dirname(orgfile);
-      let extename = path.extname(orgfile);
-      let renafile = path.normalize(path.join(fldrname, newname + extename));
-      fs.rename(orgfile, renafile, (err) => {
-            if (err) throw err;
-            logger.info('Rundown file ' + orgfile + ' was renamed to ' + renafile + '.');
+  rot: function (str, reverse=false) {
+    // Added in 1.1.1. - used by basic lic service
+    // Un/Scramble. Always returns uppercased string.
+    // rot('car') ......... = "ROI"
+    // rot('ROI', true) ... = "CAR"
+    try {
+      let orig = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+      let mixd = "OJN59B6VKTQEMIFZ87WUDCS4X1PHR0A23LGY"
+      let src = str.toUpperCase();
+      if (reverse) {
+          return src.replace(/./gi, c => mixd[orig.indexOf(c)])
+          // return src.replace(/./gi, c => mixd[orig.indexOf(c)])
+      } else {
+          return src.replace(/./gi, c => orig[mixd.indexOf(c)])
+          // return src.replace(/./gi, c => orig[mixd.indexOf(c)])
+      }
+    } catch (error) {
+      logger.error('ERROR in spx.rot (str: ' + str + '): ' + error);
+      return str  
+    }
+}, // rot
+
+  dashify: function (str) {
+    // add dashes to a string
+    // request ..... string to be dashed
+    // returns ..... dashed string
+    try {
+      // break string into two character groups with dashes
+      return str.match(/.{1,2}/g).join("-");
+    } catch (error) {
+      logger.error('ERROR in spx.dashify (str: ' + str + '): ' + error);
+      return ""  
+    }
+  },
+
+  shortifyString: function (fullString){
+    try {
+      // request ..... a long string
+      // return ...... return just a short part
+      // Added in 1.1.0 to strip <TAGs> to prevent multiline strings in the SPX UI:
+      fullString = fullString.replace(/<\/?[^>]+(>|$)/g, "").replace(/\s+/g,' ');  // remove <TAGS> and double spaces
+      let shorter = fullString.substring(0, 30);
+      shorter = shorter.trim()
+      if (fullString.length > (shorter.length+2)) {
+        shorter += '...'
+      }
+      return shorter;
+    } catch (error) {
+      logger.error('ERROR in spx.shortifyString(fullString: ' + fullString + '): ' + error);  
+    }
+  }, // shortifyString
+
+  setRecents: function (rundownRef) {
+    try {
+      // request ..... string "folder/file" reference
+      // return ...... nothing
+      // Will manage up to 3 recents in global.config.general.recents[]
+      let recentsArray = config.general.recents || []; // ['FOLDER1/FILE1','FOLDER2/FILE2','FOLDER3/FILE3',];
+      recentsArray.forEach((item,index) => {
+          if (item == rundownRef) {
+              recentsArray.splice(index,1);
+          }
+      });
+      recentsArray.unshift(rundownRef);
+      if (recentsArray.length > 3 ) {recentsArray.length = 3}; // limit to 3
+      config.general.recents = recentsArray;
+      this.writeFile(configfileref,config); //TODO:
+    } catch (error) {
+      logger.error('ERROR in spx.setRecents (fileref: ' + rundownRef + '): ' + error);  
+    }
+  },
+
+  shortifyName: function (fullString){
+    try {
+      // request ..... a long string, such as server asset url
+      // return ...... max length returned
+
+      let SERVER_URL = 'http://' + ip.address() + ':' + port;
+      let serverRemoved = fullString.split(SERVER_URL).join("");
+      return serverRemoved;
+    } catch (error) {
+      logger.error('ERROR in spx.shortifyName (fullString: ' + fullString + '): ' + error);  
+    }
+  }, // shortifyName
+
+  versInt: function (semver){
+    // Returns a numeric value representing "1.0.0" formatted semantic version string.
+    // This works as long as max value of each field is 99!
+    let parts = semver.split(".");
+    let MajorInt = parseInt(parts[0].trim())*100000
+    let MinorInt = parseInt(parts[1].trim())*1000
+    let PatchInt = parseInt(parts[2].trim())
+    let versInt  = (MajorInt + MinorInt + PatchInt);
+    // console.log('Semver ' + semver + ' = versInt ' + versInt);
+    return versInt
+  }, // versInt
+
+  writeFile: function (filepath,data) {
+    // console.log('Writing file ', filepath);
+    try {
+        return new Promise(resolve => {
+          this.talk('Writing file');
+          // this.playAudio('beep.wav', 'spx.writeFile');
+          data.warning = "Modifications done in the SPX will overwrite this file.";
+          data.smartpx = "(c) 2020-2022 Softpix (https://spx.graphics)";
+          data.updated = new Date().toISOString();
+          let filedata = JSON.stringify(data, null, 2);
+          fs.writeFile(filepath, filedata, 'utf8', function (err) {
+            if (err){
+              logger.error('spx.writeFile - Error while saving: ' + filepath + ': ' + err);
+              return 
+              // throw error;
+            }
+            logger.verbose('spx.writeFile - File written OK: ' + filepath);
             resolve()
           });
-    })
-  } catch (error) {
-    logger.error('spx.renameRundown - Error while renaming: ' + orgfile + ': ' + error);    
-  }
-},
-
-
-
-shortifyString: function (fullString){
-  try {
-    // request ..... a long string
-    // return ...... return just a short part
-    let shorter = fullString.substring(0, 30);
-    shorter = shorter.trim()
-    if (fullString.length > (shorter.length+2)) {
-      shorter += '...'
-    }
-    return shorter;
-  } catch (error) {
-    logger.error('ERROR in spx.shortifyString(fullString: ' + fullString + '): ' + error);  
-  }
-},
-
-
-shortifyName: function (fullString){
-  try {
-    // request ..... a long string, such as server asset url
-    // return ...... max length returned
-
-    let SERVER_URL = 'http://' + ip.address() + ':' + port;
-    let serverRemoved = fullString.split(SERVER_URL).join("");
-    return serverRemoved;
-  } catch (error) {
-    logger.error('ERROR in spx.shortifyName (fullString: ' + fullString + '): ' + error);  
-  }
-},
-
-versInt: function (semver){
-  // Returns a numeric value representing "1.0.0" formatted semantic version string.
-  // This works as long as max value of each field is 99!
-  let parts = semver.split(".");
-  let MajorInt = parseInt(parts[0].trim())*100000
-  let MinorInt = parseInt(parts[1].trim())*1000
-  let PatchInt = parseInt(parts[2].trim())
-  let versInt  = (MajorInt + MinorInt + PatchInt);
-  // console.log('Semver ' + semver + ' = versInt ' + versInt);
-  return versInt
-},
-
-
-writeFile: function (filepath,data) {
-  try {
-      return new Promise(resolve => {
-        this.talk('Writing file');
-        // this.playAudio('beep.wav', 'spx.writeFile');
-        data.warning = "Modifications done in the GC will overwrite this file.";
-        data.smartpx = "(c) 2020-2021 Tuomo Kulomaa <tuomo@smartpx.fi>";
-        data.updated = new Date().toISOString();
-        let filedata = JSON.stringify(data, null, 2);
-        fs.writeFile(filepath, filedata, 'utf8', function (err) {
-          if (err){
-            logger.error('spx.writeFile - Error while saving: ' + filepath + ': ' + error);
-            throw error;
           }
-          logger.verbose('spx.writeFile - File written OK: ' + filepath);
-          resolve()
-        });
-        }
-      )
-  } catch (error) {
-    logger.error('spx.writeFile - Error while saving: ' + filepath + ': ' + error);    
-  }
-  }
+        )
+    } catch (error) {
+      logger.error('spx.writeFile - Error while saving: ' + filepath + ': ' + error);    
+      return 
+    }
+  }, // writeFile (.json)
 
- 
+  writeTextFile: function (filepath, filedata) {
+    // console.log('writing text file ' + filepath);
+    try {
+        return new Promise(resolve => {
+          filedata.updated = new Date().toISOString();
+          fs.writeFile(filepath, filedata, 'utf8', function (err) { 
+            if (err) {
+              logger.error('spx.writeFile - Error while saving: ' + filepath + ': ' + err);
+              return;
+              // throw err;
+            }
+            logger.verbose('spx.writeFile - File written OK: ' + filepath);
+            resolve()
+            });
+          }
+        )
+    } catch (error) {
+      logger.error('spx.writeFile - Error while saving: ' + filepath + ': ' + error);    
+    }
+  }, // writeTextFile (other)
+
+  collectSPXInfo: async function (from='') {
+    return new Promise(resolve => {
+      try {
+        datarootSize()
+        .then(function(sizeArr) {
+          let paramstring =""
+          paramstring += "v="  + vers 
+          paramstring += "&o=" + lPad(process.platform, 8, ".")
+          paramstring += "&p=" + lPad(sizeArr[0],5, "0") 
+          paramstring += "&r=" + lPad(sizeArr[1],5, "0") 
+          paramstring += "&h=" + global.pmac
+          resolve(paramstring)
+        })
+      }
+      catch (error) {
+          logger.error('Error in collectSPXInfo: ' + error);
+          return([0,0])
+      }
+    })
+  } // collectSPXInfo
+
+
 } // end of exports (spx.)
 
 function lPad(nro,len,char){
@@ -621,7 +839,6 @@ function lPad(nro,len,char){
   return padded.substring(padded.length - len, padded.length);
 }
 
-
 function checkInternetConnection(icheck) {
   require('dns').lookup('google.com',function(err) {
       if (err && err.code == "ENOTFOUND") {
@@ -630,8 +847,7 @@ function checkInternetConnection(icheck) {
         icheck(true);
       }
     })
-  }
-
+}
 
 function datarootSize () {
     // counts projects and playlists
@@ -653,4 +869,4 @@ function datarootSize () {
           return([0,0])
       }
     })
-  }
+}

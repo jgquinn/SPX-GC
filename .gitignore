@@ -2,6 +2,7 @@
 # SmartPX's unwanted files #
 ############################
 .vscode/
+.VSCodeCounter/
 node_modules/
 pkg-builds/
 zip_builds/
@@ -17,34 +18,81 @@ SmartPX_log*.txt
 env.txt
 .log
 devnotes.txt
-MEDIA/*
-DATAROOT/*
 DATAROOT_*
 
+# DATAROOT - Add just the DATAROOT/HelloWorld-project
+!DATAROOT/
+DATAROOT/*
+!DATAROOT/HelloWorld-project/
+
+
+# ASSETS
+!ASSETS/
+# ASSETS/*
+!ASSETS/excel/ticker/
+!ASSETS/templates/softpix/Template_Pack_1.1/*
+!ASSETS/csv/
+ASSETS/csv/*.csv
 ASSETS/media/video/
 ASSETS/media/images/hd/
 ASSETS/media/images/bg/
 ASSETS/media/images/demo/
 ASSETS/media/images/logo/
 ASSETS/media/images/hd_org/
+ASSETS/media/images/bg_old/
 ASSETS/media/images/logo_org/
 ASSETS/media/images/smartpx_internal/
 
+ASSETS/media/images/_*
+
 ASSETS/template_stash/
+ASSETS/templates_dev/
+ASSETS/hot_or_not
+ASSETS/xml/demo.xml
 
+
+
+
+
+#######################################
+# extensions and plugins are not public
+#######################################
 ASSETS/plugins/_*
+ASSETS/plugins/spxSocial
+ASSETS/plugins/scoreboard
+ASSETS/plugins/spxResultsboard
+ASSETS/plugins/spxProjectLogger
+ASSETS/plugins/spxResultsboard_4x
+ASSETS/plugins/spxCasparCGMediaplayer
+ASSETS/plugins/spxImagelist
 
-ASSETS/templates/smartpx/faith
-ASSETS/templates/smartpx/elemento
 
-ASSETS/templates/smartpx_demo/
-ASSETS/templates/smartpx_internal/
-ASSETS/templates/smartpx/scoreboard/*
+#######################################
+# non-public templates
+#######################################
+ASSETS/templates_*
+ASSETS/templates/smartpx
+ASSETS/templates/smartpx_demo
+ASSETS/templates/smartpx_internal
+ASSETS/templates/smartpx/scoreboard
+ASSETS/templates/codetive
+ASSETS/templates/softpix/SPX_GoogleMaps
+ASSETS/templates/softpix/*_old
+ASSETS/templates/softpix/picturall_core_templates
+ASSETS/templates/analogway/
 
-ASSETS/ExtraFunctions/modules/*
-ASSETS/ExtraFunctions/smartpx_internal/*
+
+#######################################
+# extra functions
+#######################################
+ASSETS/ExtraFunctions/modules
+ASSETS/ExtraFunctions/smartpx_internal
 ASSETS/ExtraFunctions/spx_internal_demo_functions.js
 
+
+#######################################
+# misc stuff
+#######################################
 notes/
 notes2/
 cg20.*
@@ -57,6 +105,10 @@ RUN_DEV_DEMOROOT.BAT
 config*.json
 README.pdf
 RELEASE_NOTES.pdf
+MILESTONES.txt
+ROADMAP_PRIVATE.md
+ROADMAP.md
+START_SPX.bat
 
 
 ######################
@@ -89,6 +141,13 @@ RUN_DEV.lnk
 RUN_DEV.BAT
 api-tester.rest
 config_ORGjson
+TESTAUS_CHECKLIST.txt
+TODO.md
+BUILD_PACKAGES_TO_OS_FOLDERS_TE-LIVE.BAT
+
+env.json
+
+
 .idea
 *-config.json
 2bc

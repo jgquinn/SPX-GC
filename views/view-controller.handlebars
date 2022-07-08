@@ -11,13 +11,17 @@
   <script src="/js/fontawesome.all.min.js"></script>
   <script src="/js/Sortable.min.js"></script>
   <script src="/js/socket.io.js"></script>
+  <script src="/js/vanilla-js-tooltip.js"></script>
+  <script src="/js/spx_controllerImportFunctions.js"></script>
+  <script src="/js/anime.min.js"></script>
+  <script src="/js/lib/vanilla-picker.csp.min.js"></script> <!-- added in 1.1.1 -->
   <script>
     var socket = io();
   </script>
   <script src="/js/spx_gc.js"></script>
 
 
-  <title>GC | {{lang 'pagetitle.controller'}}</title>
+  <title>SPX | {{lang 'pagetitle.controller'}}</title>
   <link rel="icon" type="image/png" href="/img/spx-gc.ico">
   <link rel="stylesheet" type="text/css" href="/css/spx_fonts.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_layout.css">
@@ -25,7 +29,25 @@
   <link rel="stylesheet" type="text/css" href="/css/spx_colors.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_modal.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_accents.css">
+  <link rel="stylesheet" type="text/css" href="/css/vanilla-js-tooltip.css" />
+  <link rel="stylesheet" type="text/css" href="/css/vanilla-picker.csp.css" >
+  <link rel="stylesheet" type="text/css" href="/css/toggle2.css">
+  <link rel="stylesheet" type="text/css" href="/css/toggle.css">
 
+  <style>
+    #colorPopup {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100px;
+      height: 100px;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 9999;
+      display: none;
+    }
+  </style>
+
+  
   {{{ hookLoadControllerPlugins }}}
 
   <script>
@@ -36,79 +58,92 @@
 
 
 
-<body onload="pageInit();" onresize="resizePreview();" class="bg_body">
+<body onresize="resizePreview();" class="bg_body">
 
-    <input type="hidden" id="foldername" value="{{folder}}">            <!-- just the foldername "showname" -->
-    <input type="hidden" id="filebasename" value="{{filebasename}}">    <!-- just the filename "listname" -->
-    <input type="hidden" id="datafile" value="{{datafile}}">            <!-- full file path "C:/dataroot/showname/listname.json" -->
-    <input type="hidden" id="profiledata" value="{{profiledata}}">      <!-- full contents of the "gc_list.json" profilefile as stringified json -->
+  <input type="hidden" id="foldername" value="{{folder}}">            <!-- just the foldername "showname" -->
+  <input type="hidden" id="filebasename" value="{{filebasename}}">    <!-- just the filename "listname" -->
+  <input type="hidden" id="datafile" value="{{datafile}}">            <!-- full file path "C:/dataroot/showname/listname.json" -->
+  <input type="hidden" id="profiledata" value="{{profiledata}}">      <!-- full contents of the "gc_list.json" profilefile as stringified json -->
+  <input type="hidden" id="background" value="{{background}}">        <!-- background.png -->
+  <input type="hidden" id="csvlist" value="{{csvFileList}}">          <!-- tree data from ASSETS/csv -->
+  <input type="hidden" id="previewMode" value="{{previewMode}}">      <!-- previewMode (next/selected) -->
+  <input type="hidden" id="assetsroot" value="{{assetsFolder}}">      <!-- used by file browser -->
+  <input type="hidden" id="templaterootmassage" value="{{lang 'error.preventBrowseUp'}}">
 
-<div class="overlay" id="overlayTemplatePicker">
-  <!-- This is the file browser modal overlay -->
-  <div class="modal wrapper">
-    <div class="modal_top height2">
-      <table class="wide" style="height:50%; border: 0px solid white; border-spacing: 0px;">
-        <tr style="background-color: rgba(255,255,255,0.2);">
-          <td valign="middle" style="font-size: 0.8em;">
-            &nbsp;{{lang 'pagetitle.picktemplate'}} &nbsp; <a href="/show/{{folder}}/config"><i class="fas fa-cog"></i></a></small>
-          </td>
-          <td valign="middle" class="aright">
-            <i style="font-size: 1.5em; cursor: pointer;" class="fas fa-window-close" onClick="ModalOff('overlayTemplatePicker');"></i>&nbsp;
-          </td>
-        </tr>
-      </table>
+  <div class="overlay" id="overlayTemplatePicker">
+    <!-- This is the file browser modal overlay -->
+    <div class="modal wrapper">
+      <div class="modal_top height2">
+        <table class="wide" style="height:50%; border: 0px solid white; border-spacing: 0px;">
+          <tr style="background-color: rgba(255,255,255,0.2);">
+            <td valign="middle" style="font-size: 0.8em;">
+              &nbsp;{{lang 'pagetitle.picktemplate'}} &nbsp; <a href="/show/{{folder}}/config"><i class="fas fa-cog"></i></a></small>
+            </td>
+            <td valign="middle" class="aright">
+              <i style="font-size: 1.5em; cursor: pointer;" class="fas fa-window-close" onClick="ModalOff('overlayTemplatePicker');"></i>&nbsp;
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="modal_content content scroller">
+          <div id="treeview" class="filebrowser" style="padding: 2em;">
+            {{{ generateTemplateList folder }}}
+
+            <BR>
+            <div onClick="openImportDialog();" class="addTemplateItem row_accent0">
+            <button type="button" class="addbtn bg_blue ripple" onClick="openImportDialog();" style="float:right; padding:0.2em 0.4em;"><i class="fas fa-file-import"></i></button>
+            <span class="templateName">CSV-file import</span><BR>
+            <span class="templateDesc">Generate multiple rundown items from a CSV file &nbsp;<span class="tableheaderHelp2" title="{{lang 'general.help'}}" onClick="help('csv');"><i class="far fa-question-circle"></i>&nbsp;</span></span>
+            </div>
+
+          </div>
+      </div>
     </div>
+  </div><!-- overlay ended-->
 
-    <div class="modal_content content scroller">
-        <div id="treeview" class="filebrowser" style="padding: 2em;">
-          {{{ generateTemplateList folder }}}
-        </div>
+  {{>partial-genericfilebrowsermodal}}
+
+  <div class="overlay" id="overlayHelp">
+    <!-- This is the keyboard shortcuts modal overlay -->
+    <div class="modal wrapper">
+      <div class="modal_top height2">
+        <table class="wide" style="height:50%; border: 0px solid white; border-spacing: 0px;">
+          <tr style="background-color: rgba(255,255,255,0.2);">
+            <td valign="middle" style="font-size: 0.8em;">
+              &nbsp;{{lang 'pagetitle.shortcuts'}}</small>
+            </td>
+            <td valign="middle" class="aright">
+              <i style="font-size: 1.5em; cursor: pointer;" class="fas fa-window-close" onClick="ModalOff('overlayHelp');"></i>&nbsp;
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="modal_content content scroller" style="padding:2em;">
+        <h3>{{lang 'pagetitle.shortcuts'}}</h3><BR>
+        <p>
+          GC controller has some basic keyboard shortcuts for fast operation. For more information about the software, visit
+          <A href="#" onClick="help('controller')" style="text-decoration: underline;">SPX-GC Knowledge Base</A>.
+        </p>
+        <BR>
+        <table class="wide KBHelptable">
+            <TR>
+              <th width="30%"><B>Key</B></th><th><B>Function</B></th>
+            </TR>
+            <TR><td>F1</td>           <td>This :-)</td></TR>
+            <TR><td>Up / Down</td>    <td>Select previous / next item</td></TR>
+            <TR><td>Enter</td>        <td>Open / close selected item for editing</td></TR>
+            <TR><td>Space</td>        <td>Play / stop selected playlist item</td></TR>
+            <TR><td>Ctrl + D</td>     <td>Duplicate a template item.</td></TR>
+            <TR><td>Shift + Space<br/>(or) Right</td><td>Continue animation to next step.<BR><small>Support for next -command must be implemented in the template.</small></td></TR>
+            <TR><td>Ctrl + Space<br/>(or) Left</td><td>Reverse animation to previous step.<BR><small>Support for prev -command must be implemented in the template.</small></td></TR>
+            <TR><td>F5</td>           <td>Send an instant update to the template (to fix typos, for instance).<BR><small>Support for update command must be implemented in the template.</small></td></TR>
+            <TR><td>Esc</td>          <td>Stop all layers used by current rundown.</td></TR>
+        </table>
+      </div>
     </div>
-  </div>
-</div><!-- overlay ended-->
-
-
-
-<div class="overlay" id="overlayHelp">
-  <!-- This is the keyboard shortcuts modal overlay -->
-  <div class="modal wrapper">
-    <div class="modal_top height2">
-      <table class="wide" style="height:50%; border: 0px solid white; border-spacing: 0px;">
-        <tr style="background-color: rgba(255,255,255,0.2);">
-          <td valign="middle" style="font-size: 0.8em;">
-            &nbsp;{{lang 'pagetitle.shortcuts'}}</small>
-          </td>
-          <td valign="middle" class="aright">
-            <i style="font-size: 1.5em; cursor: pointer;" class="fas fa-window-close" onClick="ModalOff('overlayHelp');"></i>&nbsp;
-          </td>
-        </tr>
-      </table>
-    </div>
-
-    <div class="modal_content content scroller" style="padding:2em;">
-      <h3>{{lang 'pagetitle.shortcuts'}}</h3><BR>
-      <p>
-        GC controller has some basic keyboard shortcuts for fast operation. For more information about the software, visit
-        <A href="#" onClick="help('controller')" style="text-decoration: underline;">SPX-GC Knowledge Base</A>.
-      </p>
-       <BR>
-      <table class="wide KBHelptable">
-          <TR>
-            <th width="30%"><B>Key</B></th><th><B>Function</B></th>
-          </TR>
-          <TR><td>F1</td>           <td>This :-)</td></TR>
-          <TR><td>Up / Down</td>    <td>Select previous / next item</td></TR>
-          <TR><td>Enter</td>        <td>Open / close selected item for editing</td></TR>
-          <TR><td>Space</td>        <td>Play / stop selected playlist item</td></TR>
-          <TR><td>Ctrl + D</td>     <td>Duplicate a template item.</td></TR>
-          <TR><td>Shift + Space<br/>(or) Right</td><td>Continue animation to next step.<BR><small>Support for next -command must be implemented in the template.</small></td></TR>
-          <TR><td>Ctrl + Space<br/>(or) Left</td><td>Reverse animation to previous step.<BR><small>Support for prev -command must be implemented in the template.</small></td></TR>
-          <TR><td>F5</td>           <td>Send an instant update to the template (to fix typos, for instance).<BR><small>Support for update command must be implemented in the template.</small></td></TR>
-          <TR><td>Esc</td>          <td>Stop all layers used by current rundown.</td></TR>
-      </table>
-    </div>
-  </div>
-</div><!-- help overlay ended-->
+  </div><!-- help overlay ended-->
 
 
 
@@ -194,7 +229,8 @@
                       <table class="wide" style="border-spacing: 2px; margin-top:2px;">
                         <TR>
                           <TD colspan="3" class="vmid spxTableHeadsmall" style="height: 1.6em; text-transform:uppercase;">
-                            <span>{{{nameFromTemplatePath relpath}}}</span>
+                            <span>{{{nameFromTemplatePath relpath}}}</span>&nbsp;&nbsp;
+                            <i class="l-icon fas fa-edit" onClick="openRelpathFolder(this.closest('.itemrow'));"  onmouseover="tip('{{lang 'button.edit'}}');"></i>
                           </TD>
                         </TR>
                         <TR>
@@ -210,6 +246,7 @@
                               </div>
 
                               
+
                               {{#ifValue ftype "number"}}
                                 <!-- "NUMBER" TYPE OF TEMPLATE FIELD (added in 1.0.7) --> 
                                 <div class="wide HIDE">
@@ -217,7 +254,7 @@
                                     <tr><td class="aright">ftype</td>       <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][ftype]" value="number"></td></tr>
                                   </table>
                                 </div>
-                                <input type="number"  name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" value="{{value}}" placeholder="{{title}}" ondblclick="event.stopPropagation();" onkeypress="javascript:applyTextEditChanges(event,this);" class="gcinput"><BR>
+                                <input type="number"  data-tooltip="{{title}}" data-position="right center" name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" value="{{value}}" placeholder="{{title}}" ondblclick="event.stopPropagation();" onkeypress="javascript:applyTextEditChanges(event,this);" class="gcinput"><BR>
                               {{/ifValue}}
 
 
@@ -261,10 +298,10 @@
                                 <!-- "TEXTFIELD" TYPE OF TEMPLATE FIELD -->
                                 <div class="wide HIDE">
                                   <table class="wide spxTableHeadsmall">
-                                    <tr><td class="aright">ftype</td>       <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][ftype]" value="textfield"></td></tr>
+                                    <tr><td class="aright">ftype</td>       <td><input type="text"   class="wide" name="RundownItem[DataFields][{{@index}}][ftype]" value="textfield"></td></tr>
                                   </table>
                                 </div>
-                                <input type="text"  name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" value="{{value}}" placeholder="{{title}}" ondblclick="event.stopPropagation();" onkeypress="javascript:applyTextEditChanges(event,this);" class="gcinput"><BR>
+                                <input type="text" data-tooltip="{{title}}" data-position="right center" name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" value="{{value}}" placeholder="{{title}}" ondblclick="event.stopPropagation();" onkeypress="javascript:applyTextEditChanges(event,this);" class="gcinput"><BR>
                               {{/ifValue}}
 
 
@@ -309,9 +346,28 @@
                                 <div class="gcpluginbuttondiv" style="white-space: nowrap;">
                                     <button type="button"
                                       onClick="{{fcall}}" 
-                                      data-test="KOE: {{value}}-{{fcall}}-{{ftype}}-{{text}}"
                                       class="btnsmall ripple bg_grey15"
                                       >{{title}}</button>&nbsp; &nbsp;<span class="gcplugindescription">{{descr}}</span>
+                                </div>
+                              {{/ifValue}}
+
+                              {{#ifValue ftype "filebrowser"}}
+                                <!-- "FILEBROWSER" TYPE OF TEMPLATE FIELD (added in 1.1.1) --> 
+                                <div class="wide HIDE" >
+                                  <table class="wide spxTableHeadsmall">
+                                    <tr><td class="aright">ftype</td>       <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][ftype]" value="filebrowser"></td></tr>
+                                    <tr><td class="aright">title</td>       <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][title]" value="{{title}}"></td></tr>
+                                    <tr><td class="aright">assetfolder</td>  <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][assetfolder]" value="{{assetfolder}}"></td></tr>
+                                    <tr><td class="aright">extension</td>    <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][extension]" value="{{extension}}"></td></tr>
+                                  </table>
+                                </div>
+                                <div class="gcpluginbuttondiv" style="white-space: nowrap;">
+                                    {{title}}&nbsp;
+                                    <input type="text" data-position="right center" name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" value="{{value}}" placeholder="{{title}}" ondblclick="event.stopPropagation();" onkeypress="javascript:applyTextEditChanges(event,this);" class="gcinput"><BR>
+                                    <button type="button"
+                                      onClick="alert('{{assetfolder}} {{extension}} {{value}}')"; 
+                                      class="btnsmall ripple bg_grey15"
+                                      >Browse</button>&nbsp; &nbsp;
                                 </div>
                               {{/ifValue}}
 
@@ -323,7 +379,7 @@
                                     <tr><td class="aright">ftype</td>       <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][ftype]" value="textarea"></td></tr>
                                   </table>
                                 </div>
-                                <textarea rows="8" name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" ondblclick="event.stopPropagation();" class="gcinput">{{injectNewlines value}}</textarea><BR>
+                                <textarea rows="8" data-tooltip="{{title}}" data-position="right center" name="RundownItem[DataFields][{{@index}}][value]" data-update="{{field}}" data-role="userEditable" ondblclick="event.stopPropagation();" class="gcinput">{{injectNewlines value}}</textarea><BR>
                               {{/ifValue}}
 
 
@@ -334,13 +390,13 @@
                                   <tr><td class="aright">fType</td>  <td><input type="text" class="wide" name="RundownItem[DataFields][{{@index}}][ftype]" value="dropdown"><BR><BR></td></tr>
                                 </table>
                                 <!-- then visible DOM elements -->
-                                  <select data-update="{{field}}" data-role="userEditable" class="gcinput select" name="DropdownValues[{{field}}]">
+                                  <select data-update="{{field}}" data-role="userEditable" class="gcinput select" name="DropdownValues[{{field}}]" data-tooltip="{{title}}" data-position="right center">
                                     <option disabled>{{title}}:</option>
                                     {{#each items}}
                                       {{#ifValue value ../value}}
-                                          <option selected value="{{value}}">&nbsp;&nbsp;{{text}}</option>
+                                          <option selected value="{{value}}">{{text}}</option>
                                       {{else}}
-                                          <option value="{{value}}">&nbsp;&nbsp;{{text}}</option>
+                                          <option value="{{value}}">{{text}}</option>
                                       {{/ifValue}}
                                     {{/each}}
                                   </select>
@@ -357,12 +413,13 @@
                                   </table>
                                 </div>
                                 <!-- then render visible DOM elements with a helper-->
-                                <select data-update="{{field}}" data-role="userEditable" class="gcinput select" name="FilelistValues[{{field}}]">
+                                <!-- value set as fField value {{value}} -->
+                                <select data-update="{{field}}" data-role="userEditable" class="gcinput select" name="FilelistValues[{{field}}]" data-tooltip="{{title}} {{lang 'general.fromFolder'}}: {{assetfolder}}" data-position="right center">
                                   <option disabled>{{title}} {{lang 'general.fromFolder'}}:</option>
                                   <option disabled>{{assetfolder}}</option>
                                   <option disabled></option>
                                   <option value="none">-</option>
-                                    {{{ PopulateFilelistOptions assetfolder extension value }}}
+                                    {{{ PopulateFilelistOptions assetfolder extension value ../relpath }}}
                                 </select>
                               {{/ifValue}}
 
@@ -376,6 +433,32 @@
                                 </div>
                                 <div class="divider">{{title}}</div>
                               {{/ifValue}}
+
+
+                              {{#ifValue ftype "color"}}
+                                <!-- "COLOR PICKER" TYPE OF TEMPLATE FIELD -->
+                                <div class="colorRoot">
+                                  <div class="wide HIDE">
+                                    <table class="wide spxTableHeadsmall">
+                                      <tr><td class="aright">ftype</td>       <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][ftype]" value="color"></td></tr>
+                                      <tr><td class="aright">value</td>       <td><input type="text"  class="wide" name="RundownItem[DataFields][{{@index}}][value]" id="colorvalue" value="{{value}}" data-role="userEditable" data-update="{{field}}"></td></tr>
+                                    </table>
+                                  </div>
+                                  <div class="gcpluginbuttondiv wide" style="white-space: nowrap; position:relative;">
+                                    &nbsp; <span class="gcplugindescription">{{title}}</span>
+                                    <!--see handler at the bottom of file -->
+                                    <button type="button"
+                                      onClick="colorPicker(this,'{{value}}')"; 
+                                      class="colorbtnsmall ripple"
+                                      style="background-color: {{value}}; right:0;">{{value}}</button>
+                                  </div>
+                                </div>
+                              {{/ifValue}}
+
+                              {{#ifValue ftype "spacer"}}
+                                <br><br>
+                              {{/ifValue}}
+
 
 
                             {{/each}} <!-- ftype check ended -->
@@ -425,11 +508,14 @@
                           </TD>
                           <TD class="vtop center">
                             <i id="deleteLarge{{@index}}" class="l-icon far fa-trash-alt" data-spx-name="deletelarge" onClick="removeItemFromRundown(this.closest('.itemrow'));" onmouseover="tip('{{lang 'hover.deletethis'}}');"></i><BR>
-                            <!-- <i id="duplicLarge{{@index}}" class="l-icon far fa-clone"     onClick="duplicateRundownItem(this.closest('.itemrow'));"  onmouseover="tip('{{lang 'hover.duplicateitem'}}');"></i><BR> -->
-                            <!-- import export buttons: -->
-                            <!-- TODO:
-                            <i id="exportCSV{{@index}}" class="l-icon fas fa-file-export" onClick="exportItemAsCSV(this.closest('.itemrow'));"  onmouseover="tip('{{lang 'hover.duplicateitem'}}');"></i><BR>
-                            <i id="importCSV{{@index}}" class="l-icon fas fa-file-import" onClick="appendItemsFromCSV();"  onmouseover="tip('{{lang 'hover.duplicateitem'}}');"></i>
+                            <i id="duplicLarge{{@index}}" class="l-icon far fa-clone"     onClick="duplicateRundownItem(this.closest('.itemrow'));"  onmouseover="tip('{{lang 'hover.duplicateitem'}}');"></i><BR>
+                             
+                            <!-- export CSV button -->
+                            <i id="exportCSV{{@index}}" class="l-icon fas fa-file-export" onClick="exportItemAsCSV(this.closest('.itemrow'));"  onmouseover="tip('{{lang 'hover.exportitem'}}');"></i><BR>
+
+                            <!-- import CSV button (moved to add template view) -->
+                            <!--
+                            <i id="importCSV{{@index}}" class="l-icon fas fa-file-import" onClick="appendItemsFromCSV();"  onmouseover="tip('{{lang 'hover.importitems'}}');"></i>
                             -->
                           </TD>
                         </TR>
@@ -455,6 +541,7 @@
                             <tr><td class="aright">out</td>         <td><input style="width: 100%;" type="text" id="out{{@index}}"         name="RundownItem[out]"             value="{{out}}"></td></tr>
                             <tr><td class="aright">uicolor</td>     <td><input style="width: 100%;" type="text" id="uicolor{{@index}}"     name="RundownItem[uicolor]"         value="{{uicolor}}"></td></tr>
                             <tr><td class="aright">steps</td>       <td><input style="width: 100%;" type="text" id="steps{{@index}}"       name="RundownItem[steps]"           value="{{steps}}"></td></tr>
+                            <tr><td class="aright">imported</td>    <td><input style="width: 100%;" type="text" id="imported{{@index}}"    name="RundownItem[imported]"        value="{{imported}}"></td></tr>
 
                             <!-- special event triggers -->
                             <tr><td class="aright">onPlay</td>     <td><input style="width: 100%;" type="text" id="onPlay{{@index}}"      name="RundownItem[function_onPlay]"  value="{{function_onPlay}}"></td></tr>
@@ -476,7 +563,7 @@
 
 
                 <div class="wide" style="text-align: center; padding:0.5rem;">
-                  <button type="button" class="addbtn bg_blue ripple" onClick="ModalOn('overlayTemplatePicker');" onmouseover="tip('{{lang 'hover.addrundownitem'}}');">+</button> <!-- + Add Template To Rundown -->
+                  <button type="button" data-tooltip="{{lang 'hover.addrundownitem'}}" data-position="right center" class="addbtn bg_blue ripple" onClick="ModalOn('overlayTemplatePicker');" onmouseover="tip('{{lang 'hover.addrundownitem'}}');">+</button> <!-- + Add Template To Rundown -->
                 </div>
             </div>
 
@@ -524,18 +611,168 @@
 
         </div>
 
-        <div class="right pM">
-          <div id="previewBG" style="background-color: rgb(0, 0, 0); width:100%; overflow: hidden; display:none;">
-            <iframe id="previewIF" src="/renderer"  class="renderer"></iframe>
+
+        <!-- TODO:
+          Add a fly-out menu to
+           * copy render address to streaming application
+           * detach the preview
+           * notify when used the first time 
+        -->
+
+
+        <div class="right pM scroller">
+
+          <!-- background: {{background}} -->
+
+          <div id="previewBG"
+            style="background-color: rgb(0, 0, 0);
+                   width:100%;
+                   height:27%;
+                   overflow: hidden;
+                   {{#ifValue renderer "popup"}}
+                    display: none;
+                   {{else}}
+                    display: block;
+                   {{/ifValue}}
+                   opacity:0.1;">
+            <iframe
+              width={{width}}
+              height={{height}} 
+              id="previewIF"
+              src="/renderer"
+              class="renderer"
+              {{#if background}}
+              style="background-image: url('/{{background}}'); background-size: 100% 100%;"
+              {{/if}}
+              ></iframe>
+            
           </div>
-          
+
+          <!-- options foldable -->
+          <!-- Functions Zone -->
+          <div id="controllerFunctionsZone" style="opacity:0;">
+            <div id="renderOptionsFoldable" style="position: relative;">
+              <!-- TODO: Enable promo notification icon
+              <i  class="fas fa-bell"
+                  style=" position:absolute;
+                          margin: 0.7em;
+                          font-size: 0.7em;
+                          top:0; right: 0;
+                          color: orange;"></i>
+              -->
+              <button id="localRendererCollapsiple" class="collapsibleZone {{{ GenerateLocalRendererOptions 'class' }}}" type="button">OPTIONS</button>
+              
+              <div class="collapsiblecontent spxConfigHead" style="box-shadow: inset 0 8px 12px rgba(0, 0, 0, 0.2); padding:0;">
+                <div  id="promo"
+                      style="width: 100%; height:160px; margin: 0; transform: translateX(-0px); display: none;"
+                      data-promo-name="example"
+                      >
+                  <!-- this same promo will not be shown anymore -->
+                  <div id="closePromo"
+                      class="closePromo"
+                      onClick="closePromo()"; 
+                      style="position: absolute;
+                            cursor: pointer;
+                            width: 20px; height: 20px;
+                            z-index:2; top: 3px; right: 8px;
+                            background-color:rgba(0, 0, 0, 0.459);
+                            display: flex; align-items: center; justify-content: center;">
+                            <i  class="fas fa-times"
+                                style=" position:absolute;
+                                font-size: 0.7em;
+                                color: white;"></i></div>
+                  <iframe src="https://smartpx.fi/gc/messageservice2/promo/example/"
+                          id="promoFrame"
+                          class="scroller"
+                          style="position: relative;
+                          top: 0; width: 100%; height:100%;
+                          border: 0;"></iframe>
+                </div>
+                <div style="padding:10px;">
+
+                <table style="width:100%;">
+                  <tr> 
+                    <td width="60%" id="toggleInfo1" style="font-size: 0.7em;">
+                      Popup renderer
+                    </td>
+                    <td width="20%" ALIGN="center">
+                      <div class="toggle-container">
+                        <label class="vc-switch">
+                        <input  id="toggleRendererWindowProgram"
+                                {{#ifValue renderer "popup"}}
+                                  checked
+                                {{/ifValue}}
+                                type="checkbox"
+                                class="vc-switch-input"
+                                onClick="toggleSwitchHandler(this, 'toggle1', 'program');"/>
+                        <span id="recSlider" class="vc-switch-label"></span>
+                        <span class="vc-handle" id="toggle1">
+                            {{#ifValue renderer "popup"}}
+                              ON
+                            {{else}}
+                              OFF
+                            {{/ifValue}}
+                        </span>
+                        </label>
+                      </div>
+                    </td>
+                    <td width="20%"  ALIGN="center" style="padding:0;">
+                      <button style="font-size: 0.7em; width:90%; font-family:UI-Regular; padding: 0.15em 0; height: 1.7em;"
+                              class="btn bg_grey ripple"
+                              data-defaultTip = 'Program in a viewer'
+                              data-toggleText = 'Copy program output url'
+                              onmouseover="toggleTip('toggleInfo1', this, 'data-toggleText')"
+                              onmouseout ="toggleTip('toggleInfo1', this, 'data-defaultTip')"
+                              onclick = "copyRendererUrl()"
+                              ><i class="fas fa-clipboard"></i> URL</button>
+                    </td>
+                  </tr>
+                </table>
+
+                <table style="width:100%;">
+                  <tr> 
+                    <td width="60%" id="toggleInfo2" style="font-size: 0.7em;">
+                      Show preview viewer
+                    </td>
+                    <td width="20%" ALIGN="center">
+                      <div class="toggle-container">
+                        <label class="vc-switch">
+                        <input id="toggleRendererWindowPreview" type="checkbox" data-on="LOOP" data-off="OFF" class="vc-switch-input"  onClick="toggleSwitchHandler(this, 'toggle2', 'preview');"/>
+                        <span id="recSlider" class="vc-switch-label"></span>
+                        <span class="vc-handle" id="toggle2">OFF</span>
+                        </label>
+                      </div>
+                    </td>
+                    <td width="20%"  ALIGN="center" style="padding:0;">
+                        <button style="font-size: 0.7em; width:90%; font-family:UI-Regular; padding: 0.15em 0; height: 1.7em;"
+                              class="btn bg_grey ripple"
+                              data-defaultTip = 'Show preview viewer'
+                              data-toggleText = 'Copy preview output url'
+                              onmouseover="toggleTip('toggleInfo2', this, 'data-toggleText')"
+                              onmouseout ="toggleTip('toggleInfo2', this, 'data-defaultTip')"
+                              onclick = "copyRendererUrl(true)"
+                              ><i class="fas fa-clipboard"></i> URL</button>
+                    </td>
+                  </tr>
+                </table>
+
+                <!--<table cellspacing="4" style="width: 100%; margin-top: 1em;">
+                  <tr>
+                    <td style="text-align: right; font-size: 0.7em; padding: 0.2em; background: rgba(0,0,0,0.1);">
+                      <span class="spxTableHeadsmall">Visit <a target="_spx" href="https://spxgc.com">SPX Store</a> for more.</span>
+                    </td>
+                  </tr>
+                </table>-->
+
+                </div>
+              </div>
+            </div> <!-- foldable end -->
+          </div><!-- zone ended -->
+
           <HR id="previewWidthRuler"> <!-- ===========================================================  -->
 
           <div id="controllerPluginButtons" style="border:0px dashed yellow">
-
             <!-- plugins zone -->
-              
-
           </div>
 
           <!-- showExtras generated here. In future releases this may move to plugins -->
@@ -556,24 +793,88 @@
   <script>
     // See spx_gc.js
 
-    function pageInit(){
-      resizePreview();
-      spxInit('');
+    // console.log('Init tooltip');
+    var tooltip = new Tooltip();
+
+
+    function colorPicker(sourceButton, initialColor) {
+      // Color picker
+      // alert('Picker to ' + initialColor)
+      sourceButton.textContent = '...';
+      var picker = new Picker({
+        color: initialColor,
+        parent: sourceButton,
+        popup: 'bottom',
+        editorFormat: 'rgb'
+      });
+      picker.onChange = function(color) {
+        sourceButton.style.backgroundColor = color.rgbaString;
+        sourceButton.closest('.colorRoot').querySelector('#colorvalue').value=String(color.rgbaString);
+      }
+
+      picker.onDone = function(color) {
+        sourceButton.textContent = color.rgbaString;
+        sourceButton.style.backgroundColor = color.rgbaString;
+        sourceButton.closest('.colorRoot').querySelector('#colorvalue').value=String(color.rgbaString);
+      };
     }
 
-    function resizePreview()
-      {
-        let DefaultX = 1920;
-        let DefaultY = 1080;
+    function pageInit() {
+
+
+     // COLLAPSIPLE HANDLERS
+      var coll = document.getElementsByClassName("collapsibleZone");
+      var i;
+      for (i = 0; i < coll.length; i++) {
+        coll[i].addEventListener("click", function() {
+          this.classList.toggle("activeZone");
+          var content = this.nextElementSibling;
+          if (content.style.maxHeight){
+            content.style.maxHeight = null;
+          } else {
+            content.style.maxHeight = content.scrollHeight + "px";
+          } 
+        });
+      }
+
+
+      // Check msg from URL
+      var url = new URL(window.location.href);
+      var msg = url.searchParams.get("msg");
+      if (msg) {
+        showMessageSlider(msg) // msg, info|warn|error
+      }
+      
+      RenderFolder(JSON.parse(document.getElementById('csvlist').value));
+      resizePreview();
+      heartbeat(210); // page identifier
+      spxInit('');
+
+    }
+
+    function resizePreview() {
+        let DefaultX = {{width}}  // 1920 by default;
+        let DefaultY = {{height}} // 1080 by default;
         let Wpx = document.getElementById('previewWidthRuler').offsetWidth;
         let Sca = Wpx/DefaultX;
         let Hpx = parseInt(DefaultY * Sca);
         document.getElementById('previewBG').style.width=Wpx+'px';
         document.getElementById('previewBG').style.height=Hpx+'px';
         document.getElementById('previewIF').style.transform="scale("+Sca+")";
-        document.getElementById('previewBG').style.display='block';
+        //document.getElementById('previewBG').style.display='block';
+        document.getElementById('previewBG').style.opacity=1;
+        document.getElementById('controllerFunctionsZone').style.opacity=1;
         // console.log('Resized to ' + Wpx + ' x ' + Hpx + ' px, scale multiplier: ' + Sca);
       }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // added in 1.1.1 - UX is greatly improve with this change
+      //                  compared to previously used onload event
+      // console.log('DOMContentLoaded')
+      pageInit();
+    })
+
+
 
   </script>
 </body>

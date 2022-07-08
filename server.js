@@ -1,10 +1,16 @@
 
 // ===============================================================
 //
-// "SPX-GC" SmartPX Graphics Controller
+// "SPX Graphics Controller"
+// (c) 2020-2022 Softpix (https://spx.graphics)
+// 
+// An open source PROFESSIONAL LIVE GRAPHICS solution for
+// PC, Mac, Linux or the cloud. 
 //
-// (c) 2020-2021 tuomo@smartpx.fi 
-// https://github.com/TuomoKu
+// Website .......... https://spx.graphics
+// Join Discord ..... https://bit.do/joinspx
+// Knowledge Base ... https://spxgc.tawk.help
+// Sourcecode ....... https://github.com/TuomoKu
 // 
 // No front-end frameworks.
 // Core functionality: NodeJS, Express, Handlebars -templating.
@@ -30,8 +36,8 @@ const morgan = require('morgan')
 const path = require('path')
 const rfs = require('rotating-file-stream')
 var macaddress = require('macaddress');
-// const axios = require('axios')
 
+console.log('\n  SPX Graphics Controller server is starting.\n  Closing this window/process will stop the server.\n');
 
 // EXIT HANDLER
 process.on('exit', function(code) {
@@ -39,11 +45,11 @@ process.on('exit', function(code) {
   let codestr="Unspecified exit code";
   switch (code) {
     case 1:
-      codestr = "Config file not found"
+      codestr = "Error while reading config.json"
       break;
 
     case 2:
-      codestr = "Kill request received from GC client. If pm2 used, the server will restart automatically."
+      codestr = "Kill request received from SPX client. If pm2 used, the server will restart automatically."
       break;
 
     case 3:
@@ -53,19 +59,18 @@ process.on('exit', function(code) {
     default:
       break;
   }
-  return console.log(`\n\nSPX-GC exit! (Errorcode ${code}: ${codestr})\n\n`);
+  return console.log(`\n\nSPX exit! (Errorcode ${code}: ${codestr})\n\n`);
 });
 
 // global.config
 const cfg = require('./utils/spx_getconf.js');
 cfg.readConfig()
-if (!configfileref){
+if (!configfileref) {
     process.exit(1)
   }
 
-const logger = require('./utils/logger.js');
 const spx = require('./utils/spx_server_functions.js');
-
+const logger = require('./utils/logger.js');
 
 // STATICS
 app.use(express.static(path.join(__dirname,('static'))))                    // the usual css/js stuff... embedded in pkg package
@@ -76,12 +81,27 @@ const open = require('open');
 var pjson = require('./package.json');
 var packageversion = pjson.version;
 const vers = ( process.env.npm_package_version || packageversion || 'X.X.X' ) + '_2BC';
+
+global.isDev = process.env.SPX_ROOT_FOLDER ? true : false; // value used internally for SPX & Template dev
 global.vers = vers;
 global.excel = {'readtime':0000, 'filename':'', 'data':''}; // used as Excel cache
 
-console.log('\nGC ' + vers + ' is starting. Closing this window/process will stop the server.\n');
+// Added in 1.1.1.
+global.env = {'vendor':'', 'product':'', 'version':''};
+let envIdfile = './env.json'
+if (fs.existsSync(envIdfile)) {
+  var spxenv = require(envIdfile);
+  if (spxenv.vendor) {global.env.vendor = spxenv.vendor;}
+  if (spxenv.product) {global.env.product = spxenv.product;}
+  if (spxenv.version) {global.env.version = spxenv.version;}
+}
 
-const port = config.general.port || 5000;
+// Added in 1.0.15. An memory persistent object to handle -------------
+// rundown state to avoid unnecessary disk I/O and improve performance. 
+global.rundownData = {} 
+// --------------------------------------------------------------------
+
+const port = config.general.port || 5656;
 global.CCGSockets = [];
 global.LastBrowsedTemplateFolder = '';
 
@@ -89,13 +109,30 @@ macaddress.one(function (err, mc) {
   let macaddress = String(mc);
   let pseudomac = macaddress.split(':').join('').substring(0,8);
   global.hwid = config.general.hostname || pseudomac;
-  // console.log('(Pseudo) HardwareID for messaging service: ' + global.hwid);
+  global.pmac = pseudomac; // an anonymous id
+
+  if (isDev)  {
+    // just dev related test stuff
+    let scrambled = spx.rot(pseudomac);
+    let unscrambd = spx.rot(scrambled, true);
+    console.log('\n  WE ARE IN DEV ENVIRONMENT.');
+    console.log('  pmac = ' + pseudomac);
+    console.log('  rot  = ' + scrambled);
+    console.log('  unsc = ' + unscrambd);
+    console.log('\n  ENV{}:');
+    console.log('  vendor:  ' + global.env.vendor + '\n  product: ' + global.env.product + '\n  version: ' + global.env.version + '\n');
+    console.log('');
+    console.log('Config:\n', config);
+    console.log('');
+  }
+  
+
 });
 
 
-
-// var logDirectory = path.join(__dirname, 'log')
-var logDirectory = path.normalize(config.general.logfolder);
+// Setup Morgan
+let LOGFOLDER = config.general.logfolder || spx.getStartUpFolder() + '/LOG';
+var logDirectory = path.normalize(LOGFOLDER);
 fs.existsSync(logDirectory) || fs.mkdirSync(logDirectory)
 var accessLogStream = rfs.createStream('access.log', {
   interval: '1d', // rotate daily
@@ -120,10 +157,25 @@ app.engine('handlebars', exphbs({
     // conditional IF helper
     ifValue: function(a, b, options) {
       // console.log('a: ' + a + ', b: ' + b);
-      if(a === b) {
+      if(String(a) === String(b) ) {
         return options.fn(this);
       }
       return options.inverse(this);
+    },
+
+    // conditional IF helper return value A if "value" == "compareTo", B if not
+    ifValueMatch: function(value, compareTo, A, B ) {
+      if(value == compareTo) {
+        return A;
+      } else {
+        return B;
+      }
+    },
+
+    // conditional IF helper
+    itemCount: function(arr) {
+      // console.log('a: ' + a + ', b: ' + b);
+      return arr.length;
     },
 
     // conditional IF helper
@@ -137,8 +189,7 @@ app.engine('handlebars', exphbs({
     },
 
     // populate CasparCG options for show config templates
-    generateDataFormatOptions(currentDataformat='xml')
-    {
+    generateDataFormatOptions(currentDataformat='xml') {
       let html="";
       let AvailableFormats=['json', 'xml'];
       
@@ -154,8 +205,7 @@ app.engine('handlebars', exphbs({
 
 
     // populate CasparCG options for show config templates
-    generateCasparCgPlayoutOptions(currentServer)
-    {
+    generateCasparCgPlayoutOptions(currentServer) {
       let html="";
       let AvailableServers=['-'];
       if (config.casparcg){
@@ -252,38 +302,54 @@ app.engine('handlebars', exphbs({
 
 
     // generate a pretty string for each template to display playout configs
-    GeneratePlayoutInfo(playserver='', playchannel='', playlayer='', webplayout='', out='' , itemid='')
-    {
+    GeneratePlayoutInfo(playserver='', playchannel='', playlayer='', webplayout='', out='' , itemid='') {
       let html = '<div data-spx-name="playoutConfig">';
       // html += '<input type="text" data-clipboard-action="copy" data-clipboard-target="#copy' + itemid + '">';
 
-      if (playserver !="-")
-        {
-          html += "<span onmouseover=\"tip('" + spx.lang('hover.ccgserver') + "');\" data-name='srv'>" + playserver + "</span>-";
-          html += "<span onmouseover=\"tip('" + spx.lang('hover.ccgchannel') + "');\" data-name='cha'>" + playchannel + "</span>-";
-          html += "<span onmouseover=\"tip('" + spx.lang('hover.ccglayer') + "');\" data-name='lay'>" + playlayer + "</span>";
-          html += " <span class='delim'></span> ";
-        };
+      if (playserver !="-") {
+        html += "<span onmouseover=\"tip('" + spx.lang('hover.ccgserver') + "');\" data-name='srv'>" + playserver + "</span>-";
+        html += "<span onmouseover=\"tip('" + spx.lang('hover.ccgchannel') + "');\" data-name='cha'>" + playchannel + "</span>-";
+        html += "<span onmouseover=\"tip('" + spx.lang('hover.ccglayer') + "');\" data-name='lay'>" + playlayer + "</span>";
+        html += "&nbsp;";
+        // html += " <span class='delim'></span> ";
+      };
 
-      if (webplayout !="-")
-        {
-          html += "<span onmouseover=\"tip('" + spx.lang('hover.weblayer') + "');\" data-name='web'>" + webplayout + "</span>";
-          html += " <span class='delim'></span> ";
-        };
+      if (webplayout !="-") {
+        html += "<span class=\"copyid\" onclick=\"revealItemLayer(this);\" id=\"layer" + itemid + "\" onmouseover=\"tip('" + spx.lang('hover.weblayer') + "');\" data-name='web'>" + webplayout + "</span>";
+        // html += " <span class='delim'></span> ";
+      };
 
-      if (out)
-        {
-          html += "<span onmouseover=\"tip('" + spx.lang('hover.outmode') + "');\" data-name='out'>" + out + "</span>";
-        };
+      if (out) {
+        html += "<span class=\"copyid\" onclick=\"revealItemTiming(this);\" id=\"out" + itemid + "\" onmouseover=\"tip('" + spx.lang('hover.outmode') + "');\" data-name='out'>" + out + "</span>";
+      };
 
       html += "<span id=\"copy" + itemid + "\" class=\"copyid\" onclick=\"revealItemID(this);\" onmouseover=\"tip('Copy ID " + itemid + "');\" data-name='id'>ID</span>";
+
+      // help button
+      html += "<span class=\"helpid\" onclick=\"help('ITEM-DETAILS');\" onmouseover=\"tip('Help');\">?</span>";
       html += "</div>"
       return html
     },
 
-    // populate templatelist for the controller add template view
-    generateTemplateList(currentShow)
-    {
+    // populate filelist for the controller add CSV file view (for instance)
+    generateFileList(requestType) {
+
+      let folder = '' // folder to start to scan
+      let filter = '' // extensions to show ('csv' for example)
+      // requestType = search command, such as "CSV"
+
+      switch (requestType) {
+        case 'CSV':
+          folder = path.join(config.general.dataroot, currentShow, 'profile.json');
+          filter = 'csv';
+          break;
+
+        default:
+          logger.error('Unknown requestType ' + requestType + ', doing nothing');
+          return; // exit function
+          break;
+      }
+
       let html="";
       // get show profile
       // iterate all templates
@@ -302,6 +368,38 @@ app.engine('handlebars', exphbs({
         html += '</div>\n';
       });
       return html
+    },
+
+    // populate templatelist for the controller add template view
+    generateTemplateList(currentShow) {
+      let html="";
+      // get show profile
+      // iterate all templates
+      let profileFile = path.join(config.general.dataroot, currentShow, 'profile.json');
+      showProfileData = spx.GetJsonData(profileFile);
+      if(!showProfileData.templates) {
+        // if no templates assigned to this project
+        html += '<span style="display: inline-block; margin: 10px;padding: 0.6em 1.7em; background: #0000001c; color:#ffffff; font-size:0.7em; border-radius:2em; text-align:center;">' + spx.lang('warning.notemplates') + '</span>';
+        return html
+      } 
+      showProfileData.templates.forEach((template,i) => {
+        html += '<div onClick="addSelectedTemplate(' + i + ');" class="addTemplateItem row_accent' + template.uicolor + '">\n';
+        html += '<button type="button" class="addbtn bg_blue ripple" onClick="addSelectedTemplate(' + i + ');" style="float:right;">+</button>\n';
+        html += '<span class="templateName">' + spx.prettifyName(template.relpath) + '</span><BR>\n';
+        html += '<span class="templateDesc">' + template.description + '&nbsp;</span>\n';
+        html += '</div>\n';
+      });
+      return html
+    },
+
+    // convert timestamp (epoch) to locale date string "31.12.2021 17:45"
+    generateTimestamp(epoch) {
+
+      let date = new Date(parseInt(epoch));
+      let fDate = date.toLocaleDateString();
+      let fTime = date.toLocaleTimeString();
+
+      return fDate + ' ' + fTime;
     },
 
 
@@ -424,6 +522,11 @@ app.engine('handlebars', exphbs({
       return myIP;
     },
 
+    // Returns unique ID for this host machine
+    getHostID: function () {
+      return global.pmac;
+    },
+
 
     hookLoadControllerPlugins: function () {
       // Loads init.js files from all sub folders of ASSETS/plugins/<plugName>/
@@ -472,9 +575,8 @@ app.engine('handlebars', exphbs({
     // "launchchromeatstartup":"false"
     // Feature most likely only works on Windows...?
     OpenChromeCheck(){
-      let value = config.general.launchchromeatstartup || "off";
-      value = value.toLowerCase();
-      if (value=="on"){
+      let launchChrome = config.general.launchchromeatstartup || false;
+      if (launchChrome){
         return '<input type="checkbox" checked name="general[launchchromeatstartup]">';
       }
       else {
@@ -559,7 +661,8 @@ app.engine('handlebars', exphbs({
     DropdownOptionsLANG() {
       let html = '';
       let sel = '';
-      let fileListData = spx.getJSONFileList('./locales/');
+      let localesFolder = path.join(spx.getStartUpFolder(), 'locales');
+      let fileListData = spx.getJSONFileList(localesFolder);
       fileListData.files.forEach((element,i) => {
         sel = '';
         if (element.name == config.general.langfile)
@@ -572,24 +675,36 @@ app.engine('handlebars', exphbs({
     },
 
     // This is used to populate filelist dropdown control type in templates.
-    // Note: these files are returned as http-assets from SPX-GC server
+    // Note: these files are returned as http-assets from SPX server
     // Feature added in 1.0.3. and improved in 1.0.6, 1.0.9
-    PopulateFilelistOptions(assetfolder, extension, value){
-      let html = "";
-      let sel = "";
-      let fullFilePath = "";
+    // v1.0.15 adds relative assets (within template root folder).
+    PopulateFilelistOptions(assetfolder, extension, value, relpath=''){
+      let html = '';
+      let sel = '';
+      let fullFilePath = '';
+      let fullPath = '';
       let SERVER_URL = 'http://' + ip.address() + ':' + port;
-      let assetPath = path.normalize(assetfolder || '');
+      
+      if ( assetfolder.startsWith('./') ) {
+        // relative path support added in 1.0.15
+        let templateFile = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates', relpath);
+        let templateRootFolder = path.dirname(templateFile)
+        fullPath = path.join(templateRootFolder, assetfolder)
+      } else {
+        // absolute path in ASSETS
+        let assetPath = path.normalize(assetfolder || '');
+        fullPath = path.join(spx.getStartUpFolder(), 'ASSETS', assetPath); // fixed (again in 1.0.12)
+      }
+      
       let selectedValue = value;
-      // let fullPath = path.join(__dirname, 'ASSETS', assetPath); // failed in PKG version
-      let fullPath = path.join(spx.getStartUpFolder(), 'ASSETS', assetPath); // fixed (again in 1.0.12)
       let fileList = spx.getFileList(fullPath, extension);
+      // console.log('files', fileList);
       if (fileList) {
         fileList.forEach((fileRef,index) => {
-          fullFilePath = assetfolder + fileRef;
-          if (assetfolder.substr(assetfolder.length - 1)!="/") {
+          if (assetfolder.substr(assetfolder.length - 1)!="/") { // fixed a bug in 1.1.1
             assetfolder = assetfolder + "/";
           }
+          fullFilePath = assetfolder + fileRef;
           sel = "";
           if (fullFilePath == selectedValue) {
             sel = 'selected';
@@ -603,25 +718,70 @@ app.engine('handlebars', exphbs({
     // Servers status check request
     ServerStatus() {
       let html = "";
-      if (config.casparcg){
+      if (config.casparcg) {
       config.casparcg.servers.forEach((element,i) => {
+
+        let disabledClass = ''
+        if (element.disabled) {
+          disabledClass = 'disabledServer';
+        }
+
         html += '<div class="dropdown serverbtn">';
-        html += '<i id="indicator' + i + '" class="fas fa-check-circle" style="color: 00CC00;"></i>&nbsp;' + element.name;
-        html += '  <div class="dropdown-content">';
-        html += '  <span style="opacity: 0.4; background-color: #000;">' + element.host + ':' + element.port + '</span><br>';
-        html += '  <A href="#" OnClick="spx_system(\'CHECKCONNECTIONS\');return false;">Connection check</A><br>';
-        html += '  <A href="#" OnClick="clearUsedChannels(\'' + element.name + '\');">Clear all layers</A><br>';
+        html += '   <i id="indicator' + i + '" class="fas fa-check-circle" style="color: 00CC00;"></i>&nbsp;<span class="serverIndicator ' + disabledClass + '" id="server' + element.name + '">' + element.name + '</span>';
+        html += '   <div class="dropdown-content-right">';
+        html += '     <span style="display: block; opacity: 0.4; background-color: #000; width:100%;">' + element.host + ':' + element.port + '</span>';
+        html += '     <A href="#" OnClick="spx_system(\'CHECKCONNECTIONS\');return false;">Connection check</A><br>';
+        html += '     <A href="#" OnClick="clearUsedChannels(\'' + element.name + '\');">Clear all layers</A><br>';
+        html += '     <A href="#" OnClick="toggleActive(\'' + element.name + '\');">Toggle on/off</A><br>';
         html += '</div>';
         html += '</div>';
       });
       }
       return html;
-    } // end serverstatus
+      // end serverstatus
+    },
+
+    // What renderer options to generate into controller options.
+    // This same function can return <options> or a CSS classname.
+    // Added in 1.1.0 but not using it yet:
+    GenerateLocalRendererOptions(mode) {
+      return '<!-- Added in 1.1.0 but LocalRendererOptions are not in use yet -->\n';
+      /* =============== NOT IN USE YET ==================================
+      let activeRendererOption = config.general.localrenderer || 'program' ;
+      let html = '';
+      let sele = '';
+
+      switch (mode) {
+        // return list of renderer options
+        case 'options':
+          let options = [
+            { 'value': 'program', 'text': 'PROGRAM' },
+            { 'value': 'preview', 'text': 'PREVIEW SELECTED' }
+          ];
+          options.forEach((opt,i) => {
+            sele = '';
+            if (opt.value == activeRendererOption) { sele = 'selected'};
+            html += '<option ' + sele + ' value=' + opt.value + '>' + opt.text + '</option>\n';
+          });
+          break;
+
+      case 'class':
+        // return just styling class for the collapsiple
+        html = 'edge_' + activeRendererOption; // add classes when needed 
+          
+        default:
+          break;
+      }
+      return html;
+      //============================ not in use YET =========== */
+    } // end LocalRendererOptions
+
+
+
   } // end helpers
 })); // end app.engine
 
 app.set('view engine', 'handlebars');
-// app.set('views', 'views/');
 app.set('views', path.join(__dirname, 'views'));
 
 
@@ -651,12 +811,6 @@ const ROUTEapp = require('./routes/routes-application.js');
 app.use('/', ROUTEapp);
 
 const ROUTEccg = require('./routes/routes-casparcg.js');
-const { prependListener } = require('process'); // const { prependListener } = require('process') // DIFF?
-const { request } = require('http')
-const { data } = require('./utils/logger.js')
-const { Z_VERSION_ERROR } = require('zlib')
-const { resolve } = require('path')
-const { rejects } = require('assert')
 app.use('/CCG', ROUTEccg);
 
 const proxy = require('./utils/proxy.js');
@@ -667,35 +821,32 @@ snapshots.configureSnapshots( app );
 
 
 process.on('uncaughtException', function(err) {
-  if(err.errno === 'EADDRINUSE')
-    {
-      console.log('Process failed! [' + err + ']'); // most likely app running on this port already
-      setTimeout(function(){ process.exit(3); }, 2000);
-    }
-  else
-    {
-      console.log('Killing process because of error ' + err);
-      setTimeout(function(){ process.exit(5); }, 2000);
-    }
+  if(err.errno === 'EADDRINUSE') {
+    console.log('Process failed! [' + err + ']'); // most likely app running on this port already
+    setTimeout(function(){ process.exit(3); }, 2000);
+  } else {
+    console.log('\n\nThis error in unhandled, consider SPX restart! ', err); // Added in 1.1.1
+    // console.log('Killing process because of error ' + err);
+    // setTimeout(function(){ process.exit(5); }, 2000);
+  }
 });    
 
 
 var server = app.listen(port, (err) => {
 
-  let splash = 'START-UP INFORMATION:\n\n' + 
-  'SPX GC ................. Copyright 2020-2021 SmartPX <info@smartpx.fi>\n' +
-  `Version ................ ${vers}\n` +  
-  'License ................ MIT (see LICENSE.txt) \n' +
-  'Homepage ............... https://spxgc.com\n' +
-  'Template Store ......... https://spxgc.com/store\n' +
-  'Knowledge Base ......... https://spxgc.tawk.help\n' +
-  `Config file ............ ${configfileref}\n`  +
-  `Cfg / locale ........... ${config.general.langfile}\n`  +
-  `Cfg / loglevel ......... ${config.general.loglevel} (options: error | warn | info | verbose | debug )\n` + 
-  `Cfg / dataroot ......... ${config.general.dataroot}\n`  +  
-  `Cfg / template files ... ${config.general.templatefolder}\n`  +  
-  `Cfg / logfolder ........ ${config.general.logfolder}\n`+ 
-  `Cfg / lauchchrome ...... ${config.general.launchchrome}\n`;
+  let splash = '  Copyright 2020-2022 Softpix\n\n' +
+  `  SPX version ............ ${global.vers}\n` +  
+  '  License ................ See LICENSE.txt\n' +
+  '  Homepage ............... https://spx.graphics\n' +
+  '  Template Store ......... https://spx.graphics/store\n' +
+  '  Knowledge Base ......... https://spxgc.tawk.help\n' +
+  `  Config file ............ ${configfileref}\n`  +
+  `  Cfg / locale ........... ${config.general.langfile}\n`  +
+  `  Cfg / host-id and name . ${global.pmac} ${config.general.hostname}\n`  +
+  `  Cfg / loglevel ......... ${config.general.loglevel} (options: error | warn | info | verbose | debug )\n` + 
+  `  Cfg / dataroot ......... ${path.resolve(config.general.dataroot)}\n`  +  
+  `  Cfg / logfolder ........ ${logDirectory}\n`; 
+  /* `  Cfg / lauchchrome ...... ${config.general.launchchrome}\n` */
   
   // Where are CasparCG templates loaded from (file:// or http://):
   let TemplatesFromInfo;
@@ -707,23 +858,53 @@ var server = app.listen(port, (err) => {
   }
 
   splash +=
-  `Cfg / templatesource ... ${TemplatesFromInfo}\n\n`  +  
-  `See README.pdf and Knowledge Base for more info.`; 
+  // `  Cfg / templatesource ... ${TemplatesFromInfo}\n\n`  +  
+  // `  See README.pdf and Knowledge Base for more info\n` + 
+  // `  and please visit spx.graphics/store to support us.\n\n` +  
+  `\n  Visit spx.graphics/contact for SPX Creative Services.`; 
   
-  logger.info(splash);
-  console.log('\x1b[32m%s\x1b[0m', '\n──────────────────────────────────');
-  console.log('\x1b[37m%s\x1b[1m', `     Open SPX-GC in a browser:`);
-  console.log('\x1b[33m%s\x1b[0m', `     http://${ipad}:${port}`);  //yellow
-  console.log('\x1b[32m%s\x1b[0m', '──────────────────────────────────\n\n');
+  console.log(splash);
 
-  if ( config.general.launchchrome==="true" )
-  {
-    (async () => {
-      // Opens the URL in a specified browser.
-      await open(`http://${ipad}:${port}/`, {app: 'chrome'});
-    })();
+  let prompt = 'Open SPX in a browser:';
+  let spxUrl = `http://${ipad}:${port}`;
+  let urLeng = spxUrl.length;
+  let prLeng = prompt.length;
+  let maxWid = Math.max(urLeng, prLeng)
+  let minWid = Math.min(urLeng, prLeng)
+  let line1s = '╭' + "─".repeat(maxWid+4) + "╮"
+  let line2s = prompt + " ".repeat(maxWid-prLeng)
+  let line3s = '╰' + "─".repeat(maxWid+4) + "╯"
+  let spaCnt, spacer
+  if (urLeng > prLeng) {
+    spacer = ""
+  } else {
+    spacer = " ".repeat(maxWid-minWid)
   }
   
+
+  // Color caused pain in some terminals
+  // console.log('\x1b[32m%s\x1b[40m', '\n  ' + line1s);
+  // console.log('\x1b[32m%s\x1b[40m', `  │`,'\x1b[37m', line2s,'\x1b[32m', `│`);
+  // console.log('\x1b[32m%s\x1b[40m', `  │`,'\x1b[32m', spxUrl + spacer,'\x1b[32m', `│`);
+  // console.log('\x1b[32m%s\x1b[40m', '  ' + line3s);
+  // console.log('\x1b[37m%s\x1b[40m', '');
+
+  console.log('\n  ' + line1s);
+  console.log('  │ ' + line2s + '   │');
+  console.log('  │ ' + spxUrl + spacer + '   │');
+  console.log('  ' + line3s);
+  console.log('');
+
+  if ( config.general.launchchrome==true ) {
+    try {
+      (async () => {
+        // Opens the URL in a specified browser.
+        await open(`http://${ipad}:${port}/`, {app: 'chrome'});
+      })();
+    } catch (error) {
+      console.warn('Could not open Chrome application')
+    }
+  }
 
 });
 
@@ -739,9 +920,18 @@ io.sockets.on('connection', function (socket) {
   logger.verbose('*** Socket connection (' + socket.id + ") Connections: " + io.engine.clientsCount);
   clients[socket.id] = socket;
 
-  socket.on('disconnect', function () {
+  socket.on('disconnect', async function () {
+    let SPXClientName = clients[socket.id].SPXClientName || '** no name **';
+    // console.log('[' + SPXClientName + '] disconnected (' + socket.id + "). Connections: " + io.engine.clientsCount);
     logger.verbose('*** Socket disconnected (' + socket.id + ") Connections: " + io.engine.clientsCount);
     delete clients[socket.id];
+
+    // Notify controller of other clients lost (such as renderers closed with X)
+    let data = {};
+    data.spxcmd = 'clientLostNotification'
+    data.source = 'windowClose'
+    data.clientName = SPXClientName
+    io.emit('SPXMessage2Client', data);
   }); // end disconnect
 
 
@@ -753,12 +943,15 @@ io.sockets.on('connection', function (socket) {
     io.emit('SPXMessage2Client', data);
   });
 
-
-
   socket.on('SPXMessage2Server', function (data) {
-    console.log('SPXMessage received', data);
-    logger.verbose('SPXMessage received', data)
+    // console.log('SPXMessage received', data);
+    logger.verbose('SPXMessage2Server received', data)
     switch (data.spxcmd) {
+
+      case 'identifyClient':
+        socket.SPXClientName = data.name;
+        logger.verbose('Identified [' + socket.id + '] as [' + data.name + ']');
+        break;
 
       case 'command-name-here':
         // action here

@@ -1,8 +1,8 @@
 // ***************************************
-// Client javascript for SPX-GC
+// Client javascript for SPX
 // Functions mostly in alphabetical order
 // ***************************************
-// (c) 2020-2021 tuomo@smartpx.fi
+// (c) 2020-2021 Softpix
 // ***************************************
 
 var socket = io();
@@ -10,7 +10,25 @@ var socket = io();
 // Global App State
 let APPSTATE = "INIT";  // see AppState()
 let sortable = "";      // a global sortable object so can be disabled at will, see spxinit()
+
+let messageSliderOutTimer // a global var for message slider timeout
 document.onkeydown = checkKey;
+
+
+socket.on('connect', function () {
+    // Added in 1.1.0:
+    if (document.getElementById('logo') && document.getElementById('logo_off')) {
+        document.getElementById('logo').src=document.getElementById('logo_on').src;
+        document.body.style="pointer-events: auto;" // restore clickability
+        hideMessageSlider();
+    }
+
+    data={};
+    data.name   = 'SPX_CONTROLLER'; // <---- Name of this socket connection
+    data.spxcmd = 'identifyClient';
+    socket.emit('SPXMessage2Server', data);
+
+}); // end connect
 
 socket.on('SPXMessage2Client', function (data) {
     // Handles messages coming from server to this client.
@@ -30,10 +48,29 @@ socket.on('SPXMessage2Client', function (data) {
             localStorage.setItem('SPX_CT_StatusTimer', statusTimer);
             break;
 
+        case 'clientLostNotification':
+            switch (data.clientName) {
+                case 'SPX_PROGRAM':
+                    if (document.getElementById('toggleRendererWindowProgram')) {
+                        document.getElementById('toggleRendererWindowProgram').checked = false;
+                    }
+                    toggleNormalRenderer('normal');
+                    break;
+
+                case 'SPX_PREVIEW':
+                    if ( document.getElementById('toggleRendererWindowPreview') )
+                        document.getElementById('toggleRendererWindowPreview').checked = false;
+                    break;
+            
+                default:
+                    break;
+            }
+            break;
+
         default:
             // console.log('Unknown SPXMessage2Client command: ' + data.command);
     }
-});
+}); // end SPXMessage2Client
 
 socket.on('SPXMessage2Controller', function (data) {
 
@@ -74,7 +111,7 @@ socket.on('SPXMessage2Controller', function (data) {
             break;
         
         case 'RundownAllStatesToStopped':
-            console.log('Turn lights off and set DOM variables. Storage handled separately.')
+            // console.log('Turn lights off and set DOM variables. Storage handled separately.')
             let items = document.querySelectorAll('.itemrow');
             items.forEach((item,index) => {
                 item.setAttribute('data-spx-onair', 'false');
@@ -114,10 +151,16 @@ socket.on('SPXMessage2Controller', function (data) {
         default:
             console.log('Unknown SPXMessage2Controller command: ' + data.APIcmd, data);
     }
-});
+}); // end SPXMessage2Controller
 
-
-
+socket.on('disconnect', function () {
+    // Added in 1.1.0
+    if (document.getElementById('logo') && document.getElementById('logo_off')) {
+        document.getElementById('logo').src=document.getElementById('logo_off').src;
+        showMessageSlider('Disconnected from SPX server', type='error', true)
+        document.body.style="pointer-events: none;"  // disable clickability
+    }
+}); // end disconnect 
 
 // see also spxInit()
 // ##########################################################################################################
@@ -128,12 +171,7 @@ socket.on('SPXMessage2Controller', function (data) {
 function Test(routine) {
     // execute a test function on the server
     // this gets triggered by menu > ping
-
-    console.log('Test', routine);
-    
-
     let data = {};
-
     switch (routine) {
         case 'A':
             data.spxcmd     = 'loadTemplate';
@@ -184,8 +222,7 @@ function tip(msg) {
 
 
 
-function addSelectedTemplate(idx)
-{
+function addSelectedTemplate(idx) {
   // alert('Selected index ' + idx);
   data={};
   data.command       = "addItemToRundown";
@@ -226,6 +263,8 @@ function ajaxpost(urlPath, data, prepopulated='false'){
         if (error.response) {
             // statusbar('GC server returned error, see console and logs','error')
             statusbar(error.response.data,'error')
+            showMessageSlider(error.response.data, 'error')
+            // msg, type='info', persist=false
             console.log(error.response.data);
             console.log(error.response.status);
             console.log(error.response.headers);
@@ -283,19 +322,24 @@ function addshow() {
 
 
 
-function AJAXGET(URL) {
+async function AJAXGET(URL) {
     // Sends a GET request to server.
+    // Async keyword added in 1.0.15.
     // require ..... URL (such as '/CCG/testfunction/' )
-    // returns ..... nothing
+    // returns ..... true/false based on HTTP status codes, such as
+    //               200 OK
+    //               409 Conflict
     var xmlhttp = new XMLHttpRequest();
     xmlhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
             if (this.responseText) {
-                // console.log('AJAX completed succesfully.')
+                // console.log('AJAX completed succesfully: ' + this.responseText)
+                return true
             }
         }
         if (this.readyState == 4 && this.status != 200) {
             console.log('Ajax error, status: ' + this.status + ', state: ' + this.readyState);
+            return false
         }
     };
     xmlhttp.open("GET", URL);
@@ -330,7 +374,7 @@ function AppState(NewState) {
     //      AppState('INIT');       // ......... initialization of the page
     //      AppState('EDITING');    // ......... editing a text field (allow spaces)
     //
-    console.log('Old state: ' + APPSTATE, 'New state: ' + NewState);
+    // console.log('Old state: ' + APPSTATE, 'New state: ' + NewState);
 
     // disable sorting while editing:
     if (NewState == 'EDITING')
@@ -409,11 +453,10 @@ function checkKey(e) {
 
     e = e || window.event;
 
-    // console.log('--- ' + e.keyCode + ' ---');
+    // console.log('--- ' + e.keyCode + ' --- ' + APPSTATE);
 
     // FIRST GENERIC keycodes for all situations
-    switch (e.keyCode)
-    {
+    switch (e.keyCode) {
         case 116: // F5
             updateItem();
             e.preventDefault(); // do not refresh browser
@@ -451,8 +494,7 @@ function checkKey(e) {
         // EDITING (while editor open)
         case "EDITING":
             // console.log('Captured keypress while editing');    
-            switch (e.keyCode)
-            {
+            switch (e.keyCode) {
                 case 13: // enter
                     if ( document.activeElement.nodeName === "TEXTAREA" && document.hasFocus()) {
                         // console.log('Come on, we are multilining here');
@@ -471,12 +513,16 @@ function checkKey(e) {
             }
             return;
             break;
+        
+        case "INIT":
+            return;
+            break;
 
 
-            // OTHER MODES, (while editor closed)
+        // OTHER MODES, (while editor closed)
         default:
-            switch (e.keyCode)
-            {
+            // console.log('Captured keypress while NOT editing'); 
+            switch (e.keyCode) {
                 case 13: // enter
                     ToggleExpand()
                     e.preventDefault();
@@ -492,6 +538,11 @@ function checkKey(e) {
                     }
                     else {
                         // Space = PLAY
+                        // Bug fix added in 1.1.1. Dblcheck if we are opened...
+                        if (getFocusedRow().querySelector('#Expanded').style.display!="none") {
+                            // console.log('Ignoring play while opened for editing');
+                            return; 
+                        }
                         playItem();
                     }
                     
@@ -551,6 +602,48 @@ function clearAttributes(attName, attValue) {
 } // clearAttributes ended
 
 
+function toggleSwitchHandler(slider, targ, type) {
+    // When program/preview toggle buttons are clicked.
+    // console.log('toggleSwitchHandler', slider, targ);
+    let data    = {}
+    data.type   =  type;
+    let handle = slider.querySelector('.vc-handle');
+    if (slider.checked) {
+        data.command = 'open';
+        document.getElementById(targ).innerText = 'ON';
+    } else {
+        data.command = 'close';
+        document.getElementById(targ).innerText = 'OFF';
+    }
+    handleRendererPopups(data)
+} // toggleSwitchHandler
+
+function toggleTip(targetField, source, attr) {
+    document.getElementById(targetField).innerText = source.getAttribute(attr);
+} // toggleTip
+
+
+function toggleActive(ServerName='') {
+    // Will enable / disable commands to the server
+    // CCG/disable {server:'OVERLAY, disable:false}
+    let e = document.getElementById('server'+ ServerName);
+    let targetState = false;
+    if (e && e.classList.contains('disabledServer')) {
+        // Enable
+        e.classList.remove('disabledServer')
+        targetState = false
+    } else {
+        // Disable
+        e.classList.add('disabledServer')
+        targetState = true
+    }
+
+    let data = {};
+    data.server       = ServerName;
+    data.disabled     = targetState;
+    working('Changing server connection state to [' + targetState + ']...');
+    ajaxpost('/CCG/disable',data);
+}
 
 function clearUsedChannels(ServerName='') {
     // Will call a command over API which will clear passed
@@ -558,12 +651,18 @@ function clearUsedChannels(ServerName='') {
     let data = {};
     data.server       = ServerName;
     data.foldername   = document.getElementById('foldername').value;
-    data.datafile      = document.getElementById('datafile').value;
+    data.datafile     = document.getElementById('datafile').value;
     working('Clearing ALL graphic channels used by program [' + data.foldername + ']...');
     ajaxpost('/gc/clearPlayouts',data);
 } //clearUsedChannels
 
-
+function closePromo() {
+    // does just that and stores info to the localStorage so 
+    // the same promo will not be show...
+    let e = document.getElementById('promo');
+    localStorage.setItem('SPX_ClosedPromo', e.getAttribute('data-promo-name'));
+    e.style.display = 'none';
+}
 
 function CollectJSONFromDOM() {
     // iterate DOM and collect data to an array of objects
@@ -592,15 +691,16 @@ function continueUpdateStop(command, itemrow='') {
     if (!itemrow) { itemrow = getFocusedRow(); }
     switch (command) {
         case 'stop':
+            // console.log('Stopping item', itemrow);
             playItem(itemrow, 'stop');
             break;
 
         case 'continue':
-            console.log('------not implemented-----');
+            console.log('------continue not implemented-----');
             break;
     
         case 'update':
-            console.log('------not implemented-----');
+            console.log('------update not implemented-----');
             break;
     
         default:
@@ -610,38 +710,152 @@ function continueUpdateStop(command, itemrow='') {
 } // ContinueUpdateStop() ended
 
 
-function revealItemID(button) {
-    // console.log('copyToClipboard', str);
+async function revealItemID(button) {
     let item = button.closest('.itemrow')
     let ID = item.getAttribute('data-spx-epoch');
-
     copyText(ID)
+    // alert("Item ID " + ID + " was copied to clipboard.");
+    var newID = prompt("Item ID " + ID + " was copied to clipboard.\nYou can change the ID here:", ID);
+    if (newID != null && newID != ID) {
+        // alert("New ID " + newID)
+        let file = document.getElementById('datafile').value;
+        let URL  = `/api/v1/changeItemID?rundownfile=${file}&ID=${ID}&newID=${newID}`
+        let IDchanged
 
-    alert("Item ID " + ID + " was copied to clipboard.");
+        axios.get(URL)
+        .then(function (response) {
+            showMessageSlider('Item renamed to ' + newID)
+            item.setAttribute('data-spx-epoch', newID);
+            item.querySelector('.copyid').setAttribute('onmouseover', `tip('Copy ID ${newID}')`);
+        })
+        .catch(function (error) {
+            showMessageSlider('Unable to rename. Use unique ID and try again.', 'error')
+        });
 
+
+        // if (IDchanged) {
+        //     // success
+        //     item.setAttribute('data-spx-epoch', newID);
+        // } else {
+        //     alert("Unable to change ID to " + newID + " (" + IDchanged + ").\nMake sure the ID is unique and try again.");
+        // }
+    } else {
+        // alert("Same ID " + newID)
+    }
+} // revealItemID
+
+
+async function revealItemTiming(button) {
+    let curValue = button.textContent;
+    let ID = button.closest('.itemrow').getAttribute('data-spx-epoch');
+    var newValue = prompt("You can change timing here. Use 'manual', 'none' or millisecond values (1000=1s):", curValue);
+    if (newValue != null && newValue != curValue) {
+        let file = document.getElementById('datafile').value;
+        let URL  = `/api/v1/changeItemData?rundownfile=${file}&ID=${ID}&key=out&newValue=${newValue}`
+        axios.get(URL)
+        .then(function (response) {
+            showMessageSlider('Item out mode changed to ' + newValue)
+            button.textContent = newValue;
+            button.closest('.itemrow').querySelectorAll('input[id^=out]')[0].value = newValue;
+        })
+        .catch(function (error) {
+            showMessageSlider('Unable to change value, please try again.', 'error')
+        });
+    }
+} // revealItemTiming
+
+async function revealItemLayer(button) {
+    let curValue = button.textContent;
+    let ID = button.closest('.itemrow').getAttribute('data-spx-epoch');
+    var newValue = prompt("You can change web playout layer here. Use any value between 1 and 20:", curValue);
+    if (newValue != null && newValue != curValue) {
+        let file = document.getElementById('datafile').value;
+        let URL  = `/api/v1/changeItemData?rundownfile=${file}&ID=${ID}&key=webplayout&newValue=${newValue}`
+        axios.get(URL)
+        .then(function (response) {
+            showMessageSlider('Item webplay layer changed to ' + newValue)
+            button.textContent = newValue;
+            button.closest('.itemrow').querySelectorAll('input[id^=webplayout]')[0].value = newValue;
+            // document.querySelectorAll('.itemrow')[0].querySelectorAll('input[id^=out]')[0];
+        })
+        .catch(function (error) {
+            showMessageSlider('Unable to change value, please try again.', 'error')
+        });
+    }
+} // revealItemLayer
+
+
+function copyRendererUrl(preview=false) {
+
+    let page = '/renderer/';
+    if (preview) {
+        page = '/renderer?preview=true';
+    }
+    var RendererUrl = location.protocol+'//'+location.hostname+(location.port ? ':'+location.port: '') + page;
+    copyText(RendererUrl);
+    showMessageSlider('Copied URL to clipboard', 'happy');
 }
- 
+
 function copyText(txt) {
     const temp = document.createElement('input');
-    // temp.style.display = 'none';
     document.body.appendChild(temp);
     temp.value = txt;
     temp.select();
-    // var range = document.createRange();
-    // range.selectNode(temp);
-    // window.getSelection().addRange(range);
-    try
-    {
+    try {
         var successful = document.execCommand('copy');
         var msg = successful ? 'successful' : 'unsuccessful';
-        console.log('Copy email command was ' + msg);
-    } 
-    catch (err)
-    {
-        console.log('Oops, unable to copy');
+        // console.log('Copy command was ' + msg);
+    } catch (err) {
+        // console.log('Oops, unable to copy');
     }
     temp.parentNode.removeChild(temp);
 }
+
+function heartbeat(dd, getOnly = false) { // 36 24 36 hey
+    // see notes TDT=00d86114
+    let nw, st, key, val, dif; 
+    let fD = '|';
+    let vD = ':';
+    let eK = 'TS'
+    let ls = 'SPXGC_UI_stats';
+    let or = localStorage.getItem(ls) || eK + vD + "0" + fD + dd + vD + "0";
+
+    if (getOnly) { return or; }
+
+    let ar = or.split(fD);
+    let ok = false; 
+    let rp = false;
+    ar.every(function(f,idx) {
+        key = f.split(vD)[0]; val = f.split(vD)[1];
+        if (key==eK) {
+            dif = Math.round((Date.now()-val)/(1000*60*60*24));
+            if (Math.round((Date.now()-val)/(1000*60*60*24))>0) { rp = true; };
+            // ###################
+            // rp = true; // debug
+            // ###################
+            ar[idx]=eK + vD + Date.now();
+        }
+        if (key==dd) {
+            nw = parseInt(val)+1;
+            ar[idx]=key + vD + nw;
+            ok = true; return false
+        } else {
+            ok = false; return true
+        }
+    });
+    if ( !ok ) { ar.push(dd + vD + '1'); }
+    st = ar.join(fD);
+    if (rp) {
+        // FIXME:
+        // console.log('Submit ' + or)
+        getMessages2(or)
+        st = eK + vD + Date.now() + fD + dd + vD + 1;
+    } else {
+        // FIXME:
+        // console.log('Resume ' + st)
+    }
+    localStorage.setItem(ls, st)
+} // dirty deeds done. 
 
 
 function del() {
@@ -677,7 +891,7 @@ function delshow() {
 
 
 function delRow(e) {
-    //console.log('Would delete', e);
+    // console.log('Would delete', e);
     if (!e){return};
     document.getElementById('itemList').removeChild(e);
     // save data 
@@ -710,7 +924,11 @@ function edi() {
     document.location = '/shows/' + filename;
 } // edi ended
 
-
+function openRelpathFolder(itemrow) {
+    // added in 1.1.1 - Open a file for editing.
+    let fileRef = itemrow.querySelector("[id^='relpath']").value;
+    AJAXGET('/api/openFileFolder?file=' + fileRef);
+}
 
 
 function eps() {
@@ -734,18 +952,58 @@ function eps() {
 } // cas ended
 
 
-  
+function exportItemAsCSV(rowItem) {
+    // export an item as a CSV file, which then can be
+    // filled in and imported back, so it will auto-generate
+    // a bunch of graphics.
+    // Added in 1.0.15
+    let data = {};
+    data.foldername   = document.getElementById('foldername').value;
+    data.datafile     = document.getElementById('filebasename').value;
+    data.itemID       = rowItem.getAttribute('data-spx-epoch');
+    working('Generating CSV file to ASSETS/csv -folder.');
+    ajaxpost('/api/exportCSVfile',data);
+    showMessageSlider('CSV file generated to ASSETS/csv -folder.')
 
+} // exportItemAsCSV ended
 
 function ModalOn(modalID) {
     document.getElementById(modalID).style.display = "block";
   } //FileBrowserOn
 
-  function ModalOff(modalID) {
+function ModalOff(modalID) {
     document.getElementById(modalID).style.display = "none";
-  } //FileBrowserOff
+} //FileBrowserOff
 
+function openImportDialog() {
+    ModalOff('overlayTemplatePicker')
+    ModalOn('filebrowserModal')
+    // console.log('Opening File browser dialog');
+}
 
+function filterProjects() {
+    // Added in 1.1.0 - will hide/show items in the allProjects list
+    var input, filterPhrase, projList, li, itemValue, i, txtValue;
+    input = document.getElementById('projectFilter');
+    filterPhrase = input.value.toUpperCase();
+    projList = document.getElementById("allProjects");
+    optionItems = projList.getElementsByTagName('option');
+    lists.innerHTML=''; // clear
+    for (i = 0; i < optionItems.length; i++) {
+      txtValue = optionItems[i].innerText;
+      let filters = filterPhrase.split(" ") 
+      filters = filters.filter(f => f.length)   
+      let shouldDisplay = true
+      filters.forEach(filterItem => {
+        shouldDisplay = shouldDisplay && txtValue.toUpperCase().includes(filterItem)
+      })
+      if (shouldDisplay || filters.length === 0) {
+        var opt = document.createElement('option');
+        opt.innerHTML = txtValue;
+        lists.appendChild(opt);
+      }
+    }
+  }
 
 
 function focusRow(rowitemOrIndex) {
@@ -756,6 +1014,8 @@ function focusRow(rowitemOrIndex) {
     document.querySelectorAll('.itemrow').forEach(function (item, i) {
         if (item.classList.contains("inFocus")) {
             item.classList.remove('inFocus');
+        } else {
+            item.setAttribute('data-spx-previewing', 'false'); // added in 1.1.1
         }
     })
     var index = 0; // for master buttons
@@ -775,11 +1035,23 @@ function focusRow(rowitemOrIndex) {
     if (TargetElement){
         TargetElement.classList.add('inFocus');
         TargetElement.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-            inline: "center"
+            behavior: "auto",
+            block: "nearest",
         });
+
+        // Added in 1.1.0:
+        if (document.getElementById('previewMode').value==='selected') {
+            if (TargetElement.getAttribute('data-spx-previewing')!='true') {
+                TargetElement.setAttribute('data-spx-previewing', 'true'); // added in 1.1.1 to avoid double previewing
+                previewItem(); // preview selected item
+            }
+        }
+
     }
+
+
+
+
      setMasterButtonStates(TargetElement, 'from focusRow');
 } // focusRow ended
 
@@ -829,8 +1101,7 @@ function org_focusRow(index, useID=false) {
 
 
 
-function getElementIdOfFocusedItem()
-{
+function getElementIdOfFocusedItem() {
     // FIXME: Is this in use? From old logic?
     // a utility to iterate DOM items, return element ID of focused
     for (let nro = 0; nro < document.querySelectorAll('.itemrow').length; nro++) {
@@ -841,19 +1112,20 @@ function getElementIdOfFocusedItem()
     }
 }
 
-function getFocusedRow()
-{
+function getFocusedRow() {
     // a utility to iterate DOM rows, returns focused element reference
-    for (let nro = 0; nro < document.querySelectorAll('.itemrow').length; nro++) {
-        if (document.querySelectorAll('.itemrow')[nro].classList.contains('inFocus'))
-            {
-                return document.querySelectorAll('.itemrow')[nro];
-            };
-    }
+
+    return document.querySelectorAll('.inFocus')[0];
+
+    // for (let nro = 0; nro < document.querySelectorAll('.itemrow').length; nro++) {
+    //     if (document.querySelectorAll('.itemrow')[nro].classList.contains('inFocus')) {
+    //         console.log('Focused row is ' + nro + ' ID: ' + document.querySelectorAll('.itemrow')[nro].getAttribute('data-spx-epoch'));
+    //         return document.querySelectorAll('.itemrow')[nro];
+    //     };
+    // }
 }
 
-function getElementByEpoch(itemID)
-{
+function getElementByEpoch(itemID) {
     // get element by epoch id (added in 1.0.8)
     let DomItemID;
     for (let index = 0; index < document.querySelectorAll('.itemrow').length; index++) {
@@ -900,7 +1172,7 @@ function getDomIndexByElementId(ElementId)
     for (let DomNro = 0; DomNro < document.querySelectorAll('.itemrow').length; DomNro++) {
         if (document.querySelectorAll('.itemrow')[DomNro].id=='playlistitem' + String(ElementId))
             {
-                console.log('Found DomIndex ' + DomNro + ' for ElementID ' + String(ElementId) + '.');
+                // console.log('Found DomIndex ' + DomNro + ' for ElementID ' + String(ElementId) + '.');
                 return DomNro
             };
     }
@@ -928,10 +1200,103 @@ function getLayerFromProfile(buttonName) {
     }
 } // getLayerFromProfile ended
 
+function getMessages(curVerInfo) {
+    // Poll server for upgrade info. ------------------------------
+    // Requires CORS in the route.
+    // Moved from view-home.
+    //
+    // PLEASE NOTE: This will be replaced with improved mechanism
+    //              which will report usage stats also and will
+    //              notify user with a small icon to reveal the
+    //              promo within controller UI. 
+    //              This will happen in 1.1.x.
+    //
+    //              All passed data is anonymous and non-identifiable
+    // -------------------------------------------------------------
+
+    
+    let versionStr = curVerInfo.split('v=')[1].split('&')[0].trim();
+    // console.log('getMessages [' + versionStr + ']', curVerInfo);
+
+    localStorage.removeItem('SPX-GC-NewVersion');
+    document.getElementById('upgradeinfo').style.display="none";
+    document.getElementById('messageinfo').style.display="none";
+    var url = (`https://www.smartpx.fi/gc/messageservice/?` + curVerInfo );
+    fetch(url)
+    .then((res) => res.json())
+    .then((messages) => {
+      let currntVer = document.getElementById('footerVerDisplay').innerText;
+      let latestVer = messages.latest.vers;
+      let dbggreet  = messages.dbggreet || "";
+
+      // this has been broken until 1.0.11
+      let debugNotifications = false;
+      if ( document.getElementById('greeting') && document.getElementById('greeting').innerText!='' ) {
+        if ( dbggreet == document.getElementById('greeting').innerText ) {
+          // if config.greeting == message.greeting then debug it!
+          debugNotifications = true;
+        }
+      }
+      
+      if (messages.latest.vers && versInt(latestVer) > versInt(currntVer) || debugNotifications ) {
+        // Yes, there is new version available
+        localStorage.setItem('SPX-GC-NewVersion',latestVer);
+        document.getElementById('upgradeinfo').style.display="block";
+        document.getElementById('upgrade_date').innerText=messages.latest.date;
+        document.getElementById('upgrade_head').innerText=messages.latest.head;
+        document.getElementById('upgrade_body').innerText=messages.latest.body;
+        document.getElementById('upgrade_call').innerText=messages.latest.call;
+        document.getElementById('upgrade_link').href=messages.latest.href;
+        document.getElementById('upgrade_link').innerText=messages.latest.link;
+      }
+      
+      if (messages.notification.type && messages.notification.type!="none" || debugNotifications ){
+        // Yes, there is something else to announce
+        document.getElementById('messageinfo').style.display="block";
+        document.getElementById('messageinfo').classList="message-" + messages.notification.type;
+        document.getElementById('messagelink').classList="message-" + messages.notification.type;
+        document.getElementById('message_date').innerText=messages.notification.date;
+        document.getElementById('message_head').innerText=messages.notification.head;
+        document.getElementById('message_body').innerText=messages.notification.body;
+        document.getElementById('message_call').innerText=messages.notification.call;
+        document.getElementById('message_link').href=messages.notification.href;
+        document.getElementById('message_link').innerText=messages.notification.link;
+      }
+
+      // Added in 1.1.2
+      // versionStr = "1.0.0"; // DEBUG## with specific version number
+      if (messages.homepagepromo[versionStr] ) {
+        // console.log('Promo available for v.' + versionStr, messages.homepagepromo[versionStr]);
+        document.getElementById('homepagepromolink').href=messages.homepagepromo[versionStr].link;
+        document.getElementById('homepagepromopict').src=messages.homepagepromo[versionStr].pict;
+        document.getElementById('homepagepromopict').title=messages.homepagepromo[versionStr].titl;
+      } else {
+        // Check if there is a default promo
+        if (messages.homepagepromo && messages.homepagepromo.default && messages.homepagepromo.default.active ){
+            // console.log('Using active default promo.', messages.homepagepromo.default);
+            document.getElementById('homepagepromolink').href=messages.homepagepromo.default.link;
+            document.getElementById('homepagepromopict').src=messages.homepagepromo.default.pict;
+            document.getElementById('homepagepromopict').title=messages.homepagepromo.default.titl;
+          }
+      }
+    })
+    .catch((error) => {
+        console.error('SPX error in getMessages().',error)
+    });
+  }
+
+function getMessages2(or) {
+    // This is called from heartbeat after a day change and will
+    // post anonymous usage data and may get potential notification
+    // data back to be displayed in the SPX user interface.
+    // This function is in early stage in v 1.1.0 and will be
+    // fully implemented in future versions.
+    ajaxpost('/api/heartbeat', {data:or});
+}
+
 
 
 function help(section) {
-    //
     // Help is massively a WORK-IN-PROGRESS thing!
     // Wanna help? Let us know.
     // 
@@ -947,21 +1312,25 @@ function help(section) {
     section = section.toUpperCase()
 
     switch (section) {
-        case "INTRO":               HELP_PAGE = "#intro"            ; break;
-        case "PROJECTS":            HELP_PAGE = "#dataroot"         ; break;
-        case "PLAYLISTS":           HELP_PAGE = "#dataroot"         ; break;
-        case "CONFIG":              HELP_PAGE = "#config"           ; break;
-        case "WEBPLAYOUT":          HELP_PAGE = "#renderer"         ; break;
-        case "CASPARCG":            HELP_PAGE = "#casparcg"         ; break;
-        case "GLOBALEXTRAS":        HELP_PAGE = "#globalextras"     ; break;
-        case "PROJECTTEMPLATES":    HELP_PAGE = "#projecttemplates" ; break;
-        case "PROJECTEXTRAS":       HELP_PAGE = "#projectextras"    ; break;
-        case "CONTROLLER":          HELP_PAGE = "#controller"       ; break;
+        case "INTRO":               HELP_PAGE = "article/help-intro"                ; break;
+        case "PROJECTS":            HELP_PAGE = "article/help-dataroot"             ; break;
+        case "PLAYLISTS":           HELP_PAGE = "article/help-dataroot"             ; break;
+        case "CONFIG":              HELP_PAGE = "article/help-config-general"       ; break;
+        case "WEBPLAYOUT":          HELP_PAGE = "article/help-config-renderer"      ; break;
+        case "CASPARCG":            HELP_PAGE = "article/help-config-casparcg"      ; break;
+        case "GLOBALEXTRAS":        HELP_PAGE = "article/help-config-globalextras"  ; break;
+        case "PROJECTGENERAL":      HELP_PAGE = "article/help-project-general"      ; break;
+        case "PROJECTTEMPLATES":    HELP_PAGE = "article/help-project-templates"    ; break;
+        case "PROJECTVARIABLES":    HELP_PAGE = "article/help-project-variables"    ; break;
+        case "PROJECTEXTRAS":       HELP_PAGE = "article/help-project-extras"       ; break;
+        case "CONTROLLER":          HELP_PAGE = "article/help-controller"           ; break;
+        case "CSV":                 HELP_PAGE = "article/help-csv-files"            ; break;
+        case "API":                 HELP_PAGE = "article/help-api"                  ; break;
+        case "ITEM-DETAILS":        HELP_PAGE = "article/help-item-details"         ; break;
         default: break;
     }
 
-    // let FULL_URL = HELP_ROOT + HELP_PAGE;
-    let FULL_URL = HELP_ROOT;
+    let FULL_URL = HELP_ROOT + HELP_PAGE;
     window.open(FULL_URL, 'GCHELP', '_blank,width=980,height=800,scrollbars=yes,location=yes,status=yes');
 } // help ended
  
@@ -1012,11 +1381,12 @@ function nextItem(itemrow='') {
     data.command       = 'next';
     working('Sending ' + data.command + ' request.');
     ajaxpost('/gc/playout',data);
+    heartbeat(304); // identifier
 
     // decrease steps left
     var stepsleft= parseInt(itemrow.getAttribute('data-spx-stepsleft'))-1;
     itemrow.setAttribute('data-spx-stepsleft',stepsleft);
-    console.log('Steps left: ' + stepsleft);
+    // console.log('Steps left: ' + stepsleft);
     if (stepsleft < 1) {
         // This should go somewhere else - because of DRY.
         // This duplicates some code from playItem
@@ -1029,6 +1399,23 @@ function nextItem(itemrow='') {
     document.getElementById('MasterPREVIOUS').classList.remove('disabled');
   } // nextItem
 
+
+function previewItem(itemrow='') {
+    // Added in 1.1.0
+    // console.log('Itemrow: ', itemrow);
+    if (!itemrow) { itemrow = getFocusedRow();  }
+    if (!itemrow) { /* console.log('No active rows, skip command.');*/ return;}
+    itemrow.setAttribute('data-spx-previewing', 'true'); // added in 1.1.1 to avoid double previewing. See also focusRow()
+    data = {};
+    data.datafile      = document.getElementById('datafile').value;
+    data.epoch         = itemrow.getAttribute('data-spx-epoch') || 0;
+    data.command       = 'preview'; // added in 1.1.0
+    working('Sending ' + data.command + ' request.');
+    ajaxpost('/gc/playout',data);
+    heartbeat(308); // identifier
+
+
+}
 
 
 function prevItem(itemrow='') {
@@ -1075,9 +1462,10 @@ function playItem(itemrow='', forcedCommand='') {
     // and playout handler will parse required data and so on. 
 
     if (!itemrow) { itemrow = getFocusedRow();  }
+    // console.log('playItem with forcedcommand "' + forcedCommand + '"', itemrow);
 
     if (!itemrow) {
-        console.log('No active rows, skip command.');
+        // console.log('No active rows, skip command.');
         return;
     }
 
@@ -1085,13 +1473,34 @@ function playItem(itemrow='', forcedCommand='') {
     data.datafile      = document.getElementById('datafile').value;
     data.epoch         = itemrow.getAttribute('data-spx-epoch') || 0;
     data.command       = setItemButtonStates(itemrow, forcedCommand);       // update buttons and return command (play/stop/playonce). ForcedCommand (stop) overrides.
+
     setMasterButtonStates(itemrow, 'from playItem');                        // update master button UI 
     working('Sending ' + data.command + ' request.');
     ajaxpost('/gc/playout',data);
+
+    // Stats
+    if (data.command == 'play' || data.command=="playonce") { heartbeat(302) }
+    if (data.command == 'continue' ) { heartbeat(304) }
+    if (data.command == 'stop' ) { heartbeat(306) }
+
+
     // playonce (for out type=none) command acts on the server, but the state will not be saved to JSON
     // Check for function_onPlay:
     let isPlay = false;
-    if (data.command=="play" || data.command=="playonce") { isPlay = true; }
+    if (data.command=="play" || data.command=="playonce") {
+        isPlay = true;
+
+        // Added in 1.1.0 FIXME: This has some issues, previewing wrong items etc...
+        if (document.getElementById('previewMode').value==='next') {
+            console.log('Preview-next-on-play IS WIP and IS CURRENTY DISABLED');
+
+            // TODO: Enable this:
+            // let nextRundownItem = getFocusedRow().nextElementSibling;
+            // console.log('Next elementID ' + nextRundownItem.id, nextRundownItem);
+            // previewItem(nextRundownItem);
+        }
+
+    }
      
     let onPlayField = itemrow.querySelector('[name="RundownItem[function_onPlay]"]');
     if (isPlay && onPlayField && onPlayField.value!="") {
@@ -1110,12 +1519,9 @@ function playItem(itemrow='', forcedCommand='') {
 
         setTimeout(function () {
             window[FunctionName](TempData);
-            },
-            ExecuteDelay);
+            }, ExecuteDelay);
+        heartbeat(310); // identifier
     }
-    else{
-        // console.log('[' + String(new Date().toLocaleTimeString()) + '] ' + 'No onPlay function.');
-    }   // onPlay check ended
 
     // Check for function_onStop:
     let onStopField = itemrow.querySelector('[name="RundownItem[function_onCont]"]');
@@ -1130,21 +1536,21 @@ function playItem(itemrow='', forcedCommand='') {
         TempData2.layer    = String(ArgsArray2[2]);
         // console.log('[' + String(new Date().toLocaleTimeString()) + '] ' + 'Function: ' + FunctionName2 + ', args: ', TempData2);
         window[FunctionName2](TempData2);
+        heartbeat(312); // identifier
     }
-    else{
-        // console.log('[' + String(new Date().toLocaleTimeString()) + '] ' + 'No onStop function.');
-    }   // onStop check ended
 
-    // auto-out trigger UI update
+    // auto-out trigger UI update (FIXME: verify auto-out works over direct API commands?!)
     let TimeoutAsString = itemrow.querySelector('[name="RundownItem[out]"]').value;
+
+    // console.log('TimeoutAsString: ', TimeoutAsString);
+
     if (!isNaN(TimeoutAsString))
         // value is numerical, so 
-        if (data.command=="play" )
-            {
+        if (data.command=="play" ) {
                 // Changed in 1.0.9, failed in 1.0.8.
                 // 1.0.12: Fixed looping issue found by Koen.
                 let TimeoutAsInt = parseInt(TimeoutAsString);
-                console.log('Will stop playlistitem ' + itemrow.getAttribute('data-spx-epoch') + ' in ' + TimeoutAsInt + 'ms...');
+                // console.log('Will stop playlistitem ' + itemrow.getAttribute('data-spx-epoch') + ' in ' + TimeoutAsInt + 'ms...');
                 var AutoOutTimerID = setTimeout(function () {
                     if (itemrow.getAttribute('data-spx-onair')==='true'){
                         playItem(itemrow, 'stop');
@@ -1153,15 +1559,11 @@ function playItem(itemrow='', forcedCommand='') {
                 }, TimeoutAsInt); 
                 itemrow.setAttribute('data-spx-timerid', AutoOutTimerID);
                 itemrow.querySelector('[data-spx-name="icon"]').classList.add('playAuto');
-            }
-        else
-            {
-                CancelOutTimerIfRunning(itemrow);
-            }
+        } else {
+            CancelOutTimerIfRunning(itemrow);
+        }
 
   } // playItem
-
-
 
 function renameRundown() {
     // Rename an existing rundown
@@ -1180,6 +1582,19 @@ function renameRundown() {
 } // renameRundown ended
 
 
+function versInt(semver){
+    // Returns a numeric value representing "1.0.0" formatted semantic version string.
+    // This works as long as max value of each field is 99!
+    // Moved from view-home in 1.1.0
+    let parts = semver.split(".");
+    let MajorInt = parseInt(parts[0].trim())*100000
+    let MinorInt = parseInt(parts[1].trim())*1000
+    let PatchInt = parseInt(parts[2].trim())
+    let versInt  = (MajorInt + MinorInt + PatchInt);
+    // console.log('Semver ' + semver + ' = versInt ' + versInt);
+    return versInt
+  }
+
 
 function setItemButtonStates(itemrow, forcedCommand=''){
     // Utility function which will toggle play indicators in
@@ -1197,11 +1612,13 @@ function setItemButtonStates(itemrow, forcedCommand=''){
     // Response ..... 'play' or 'stop' state after toggle
     // 
 
-    if ( itemrow.querySelector('[name="RundownItem[out]"]').value=="none" )
-        {
-            // console.log('NONE out type in this graphic. Do not set the buttons in any way and return with playonce.');
-            return 'playonce';
+    if ( itemrow.querySelector('[name="RundownItem[out]"]').value=="none" ) {
+        // console.log('NONE out type in this graphic. Do not set the buttons in any way and return with playonce.');
+        if (forcedCommand=='stop') {
+            return 'stop'; // Added in v 1.1.2 to prevent playing bumper at "Stop All"
         }
+        return 'playonce';
+    }
 
     let CommandToExecute = 'play' // default action
     let EXPANDEDPLAY = itemrow.querySelector('[data-spx-name="playbutton"]');
@@ -1293,20 +1710,6 @@ function setItemButtonStates(itemrow, forcedCommand=''){
 
 
 
-
-
-
-
-
-
-  
-
-
-
-
-
-
-
 function post(path, params, method) {
     // Creates a hidden form in DOM, populates it and posts it to server.
     // Feels dumb, but works, so what the heck.
@@ -1336,9 +1739,7 @@ function resizeInput() {
 } // resizeInput ended
 
 
-
-function duplicateRundownItem(rowitem)
-{
+function duplicateRundownItem(rowitem) {
     if (!rowitem){
         rowitem = getFocusedRow();
     }
@@ -1357,29 +1758,35 @@ function duplicateRundownItem(rowitem)
 
     // update table id's for sorting to keep up. A bug found right after 1.0.12 was released.
     updateFormIndexes()
-
-    setTimeout(function () { rowitem.classList.remove('inFocus'); }, 5);
-    setTimeout(function () { newItem.setAttribute('data-spx-epoch', data.cloneEpoch); }, 15);
-    setTimeout(function () { newItem.setAttribute('data-spx-onair', "false"); }, 20);
-    
-    // reset play icon and play button
-    setTimeout(function () { newItem.querySelector('[data-spx-name="icon"]').classList.add('playFalse'); }, 30);
-    setTimeout(function () { newItem.querySelector('[data-spx-name="playbutton"]').classList.add('bg_green'); }, 40);
-    setTimeout(function () { newItem.querySelector('[data-spx-name="icon"]').classList.remove('playTrue'); }, 50);
-    setTimeout(function () { newItem.querySelector('[data-spx-name="playbutton"]').classList.remove('bg_red'); }, 60);
-    setTimeout(function () { newItem.querySelector('[data-spx-name="playbutton"]').textContent = newItem.querySelector('[data-spx-name="playbutton"]').getAttribute('data-spx-playtext'); }, 70);
-        
     rowitem.after(newItem);
-    setTimeout(function () { newItem.style.opacity=1; }, 100);
-    setTimeout(function () { newItem.classList.add('inFocus'); }, 110);
 
-    var FirstInput = newItem.querySelectorAll('[data-role="userEditable"]')[0];
-    FirstInput.focus();
-    FirstInput.select();
+    let list = [
+        newItem.setAttribute('data-spx-epoch', data.cloneEpoch),
+        newItem.setAttribute('data-spx-onair', "false"),
+        newItem.querySelector('.copyid').setAttribute('onmouseover', 'tip("Duplicated item ' + data.cloneEpoch + '")'),
+        newItem.querySelector('[data-spx-name="icon"]').classList.add('playFalse'),
+        newItem.querySelector('[data-spx-name="playbutton"]').classList.add('bg_green'),
+        newItem.querySelector('[data-spx-name="icon"]').classList.remove('playTrue'),
+        newItem.querySelector('[data-spx-name="playbutton"]').classList.remove('bg_red'),
+        newItem.querySelector('[data-spx-name="playbutton"]').textContent = newItem.querySelector('[data-spx-name="playbutton"]').getAttribute('data-spx-playtext'),
+        rowitem.classList.remove('inFocus'),
+        newItem.classList.add('inFocus'),
+        newItem.style.opacity=1
+    ]
 
-    // send server command
+    applyCommands(list);
     working('Sending ' + data.command + ' request.');
     ajaxpost('',data);
+
+    function applyCommands(list) {
+        // delay commands utility
+        let totalDelay = 0;
+        let stepDelay = 10;
+        list.forEach((item,index) => {
+            totalDelay += stepDelay;
+            setTimeout(function () { (item) }, totalDelay);
+        });
+    }
 
 } // duplicateRundownItem ended
 
@@ -1414,7 +1821,7 @@ function updateFormIndexes() {
     // Sorting routine needs the IndexList for saving sorting to a file.
     // When deleting, this is needed to re-assing form names.
     // 1.0.13 refactored to use epochs and not item indexes.
-    var forms = document.forms;
+    // var forms = document.forms;
     let IndexList = []
     let items = document.querySelectorAll('.itemrow');
     items.forEach((item,index) => {
@@ -1434,7 +1841,7 @@ function SaveNewSortOrder() {
     let data={};
     data.newTemplateOrderArr = updateFormIndexes(); // refactored to fix delete + sort bug.
     data.rundownfile = document.getElementById('datafile').value;
-    console.log('SaveNewSortOrder', data);
+    // console.log('SaveNewSortOrder', data);
     ajaxpost('/gc/sortTemplates',data);
    
 } // SaveNewSortOrder ended
@@ -1590,7 +1997,7 @@ function setMasterButtonStates(itemrow, debugMessage='') {
 
     // this gfx only has in-animation
     if ( itemrow.querySelector('input[name="RundownItem[out]"]') && itemrow.querySelector('input[name="RundownItem[steps]"]').value=="none" ) {
-        console.log('This items outmode = none, so not changing button states');
+        // console.log('This items outmode = none, so not changing button states');
         // maybe add a play and setTimeout to reset quickly...
         return;
     }
@@ -1652,9 +2059,62 @@ function setMasterButtonStates(itemrow, debugMessage='') {
 } // setTGButtonStates ended 
 
 
+function hideMessageSlider() {
+    if (!document.getElementById('messageSlider')) { return }
+    anime({
+        targets:        '#messageSlider',
+        opacity:        0,
+        translateY:     [0,-200],
+        translateX:     '-50%',
+        duration:       300,
+        easing:         'easeInCubic'
+    });
+}
 
+function showMessageSlider(msg, type='info', persist=false) {
+    // show a sliding message at the top of the page
 
+    let txt = msg;
+    let typ = type; // happy, info, warn, error (classes happyMsg, infoMsg, warnMsg, errorMsg...)
 
+    switch (msg) {
+        case 'invalidCSV':
+          txt = 'Invalid CSV. See help: import and export'
+          typ = 'error'
+      }
+
+    document.getElementById('messageSlider').innerHTML = txt;
+    document.getElementById('messageSlider').classList =  typ + 'Msg';
+    document.getElementById('messageSlider').style.transform = 'translateX(-50%)'; // init pos
+    document.getElementById('messageSlider').style.opacity = 0;
+    anime({
+        targets:        '#messageSlider',
+        opacity:        [0,1],
+        translateY:     [-200,0],
+        translateX:     '-50%',
+        delay:          100,
+        duration:       200,
+        easing:         'easeOutCubic'
+    });
+
+    if (persist) {return}; // do not animate out
+
+    if (messageSliderOutTimer) {
+        clearTimeout(messageSliderOutTimer)
+    }
+
+    messageSliderOutTimer = setTimeout(() => {
+        anime({
+            targets:        '#messageSlider',
+            opacity:        [1,0],
+            translateY:     [0,-200],
+            translateX:     '-50%',
+            duration:       300,
+            easing:         'easeInCubic'
+        });
+    }, 2000);
+
+}
 
 function spx_system(cmd,servername='') {
     // system command handler
@@ -1662,9 +2122,16 @@ function spx_system(cmd,servername='') {
     let data = {};
     switch (sysCmd) {
         case 'OPENWEBRENDERER':
-            // data.command = 'WEBRENDERER';
-            // GC server not needed here, Just open a url, daah.
             window.open("/renderer", 'gcwebrender', 'width=1920,height=1080,scrollbars=yes,location=yes,status=yes');
+            break;
+
+        case 'OPENWEBRENDERER_SCALABLE':
+            var w = 1280;
+            var h = 720;
+            var left = (screen.width/2)-(w/2);
+            var top = (screen.height/2)-(h/2);
+            var OPT = '_blank,toolbar=no, location=no, directories=no, status=no, menubar=no, scrollbars=no, resizable=no, copyhistory=no, width='+w+', height='+h+', top='+top+', left='+left;
+            window.open('/renderer/scalable', 'gcwebrender2', OPT);
             break;
 
         case 'OPENDATAFOLDER':
@@ -1702,7 +2169,7 @@ function spxInit() {
     // executes on page load:
     // - load values from localStorage
     // - init Sortable
-    console.log('%c SPX GC (c) 2021 <tuomo@smartpx.fi>', 'background: #6aF; color: #fff');
+    console.log('%c  SPX Graphics Controller (c) 2020-2022 Softpix Ltd  ', 'border-radius: 200px; font-size: 1.1em; padding: 0.4em; background: #0e7a27; color: #fff');
 
 
     // Init sortable and saveData onEnd
@@ -1736,10 +2203,7 @@ function setProfile(profileName) {
 
 
 
-
-
-function statusbar(sMsg, sLevel="x")
-  {
+function statusbar(sMsg, sLevel="x") {
     /* Usage
         - statusbar('This is a normal message')
         - statusbar('Hot warning', "warn")
@@ -1799,29 +2263,25 @@ function ToggleExpand(rowelement='') {
     let Expanded  = rowelement.querySelector('#Expanded')
     let Collapsed = rowelement.querySelector('#Collapsed')
 
-    if (Collapsed.style.display=="none")
-        { 
+    if (Collapsed.style.display=="none") { 
         // We were open, so lets COLLAPSE
         Collapsed.style.display="block";
         Expanded.style.display="none";
         AppState('DEFAULT');
-        }
-    else
-        {
+    } else {
         // We were closed, so lets EXPAND and set focus to first text field
         Collapsed.style.display="none";
         Expanded.style.display="block";
-        if (Expanded.querySelectorAll('.gcinput').length>0)
-            {
-                // if there are input fields, go to editor mode (and disable dragsort)
-                let firstFormElement = Expanded.querySelectorAll('.gcinput')[0];
-                if (firstFormElement.type=="text") {
-                        firstFormElement.focus();
-                        firstFormElement.select();
-                    }
-                AppState('EDITING');
-            }
+        if (Expanded.querySelectorAll('.gcinput').length>0) {
+            // if there are input fields, go to editor mode (and disable dragsort)
+            let firstFormElement = Expanded.querySelectorAll('.gcinput')[0];
+            if (firstFormElement.type=="text") {
+                    firstFormElement.focus();
+                    firstFormElement.select();
+                }
+            AppState('EDITING');
         }
+    }
 } // ToggleExpand
 
 
@@ -1871,7 +2331,7 @@ function updateItem(itemrow) {
 
 
 function playServerAudio(sfx,message=''){
-    console.log('%cPlaying sound (' + sfx + ') on server. Log: ' + message + '.', 'background: #622; color: #fff');
+    // console.log('%cPlaying sound (' + sfx + ') on server. Log: ' + message + '.', 'background: #622; color: #fff');
     data = {};
     data.sound = sfx;
     data.info  = message;
@@ -1893,3 +2353,63 @@ function working(StatusMsg){
     }
   } //working
 
+
+  function handleRendererPopups(data) {
+    // open / close renderer popups 
+    // data: {type:preview}
+    // Save to config.json general.renderer as "normal" (embedded inline renderer) or "popup" (floating window)
+    
+    let URL;
+    let socketData = {};
+    var w = 1280;
+    var h = 720;
+    var left = (screen.width/2)-(w/2);
+    var top = (screen.height/2)-(h/2);
+    var OPT = '_blank,toolbar=no, location=no, directories=no, status=no, menubar=no, scrollbars=no, resizable=no, copyhistory=no, width='+w+', height='+h+', top='+top+', left='+left;
+
+    if (data.type==='preview') { URL = '/renderwindow/preview'; winRef = 'SPXpreviewWindow'} 
+    if (data.type==='program') { URL = '/renderwindow/program'; winRef = 'SPXprogramWindow'} 
+
+    if (data.command == 'open')  {
+        // open the popup
+        window.open(URL, winRef, OPT);
+    } 
+    
+    if (data.command == 'close')  {
+        // send message request to close the popup
+        // send message to close the window without prompts (closeprogram closepreview)
+        socketData.spxcmd = 'close' + data.type;
+        socket.emit('SPXWebRendererMessage', socketData);
+    }
+
+    if (data.type == 'program') {
+        toggleNormalRenderer(data.command)
+    }
+  }
+
+
+  function toggleNormalRenderer(cmd) {
+    // Added in 1.1.0
+    // This [closing of popup] can happen in any SPX view,
+    // not necessarily in the controller view...
+    let Cfgdata = {};
+    Cfgdata.key = 'renderer'
+    if (cmd == 'open')  {
+        Cfgdata.val = 'popup';        
+    } else {
+        Cfgdata.val = 'normal';
+    }
+    ajaxpost('/gc/saveConfigChanges',Cfgdata);
+    showMessageSlider('Renderer changed to ' + Cfgdata.val + '.')
+
+    if ( !document.getElementById('previewIF') ) return ; // not in controller
+    if (cmd == 'open')  {
+        // Hide inline renderer, use popup
+        document.getElementById('previewBG').style.display='none';
+        document.getElementById('previewIF').src='/templates/empty.html';
+    } else {
+        // Use normal renderer
+        document.getElementById('previewBG').style.display='block';
+        document.getElementById('previewIF').src='/renderer';
+    }
+  }

@@ -9,24 +9,51 @@
   <script src="/js/axios.min.js"></script>
   <script src="/js/fontawesome.all.min.js"></script>
   <script src="/js/Sortable.min.js"></script>
+  <script src="/js/anime.min.js"></script>
   <script src="/js/socket.io.js"></script>
   <script src="/js/spx_gc.js"></script>
-  <title>GC | {{lang 'pagetitle.configapp'}}</title>
+  <title>SPX | {{lang 'pagetitle.configapp'}}</title>
   <link rel="icon" type="image/png" href="/img/spx-gc.ico">
   <link rel="stylesheet" type="text/css" href="/css/spx_fonts.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_layout.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_forms.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_colors.css">
   <link rel="stylesheet" type="text/css" href="/css/spx_modal.css">
+
+  <style>
+    .locked {
+      opacity: 0.3;
+      pointer-events: none;
+    }
+
+    #locked {
+      padding: 1em;
+      display: block;
+      font-size: 0.7em;
+      text-align: center;
+      color: rgb(255, 255, 255);
+      background-color: rgb(85, 3, 3);
+    }
+  </style>
+
 </head>
 
 
 <body onload="pageInit();" class="bg_body" onmouseover="tip('');">
+
+  {{#ifValue config.general.disableConfigUI true}}
+    <div id="locked">Configuration locked by admin.</div>
+  {{/ifValue}}
+
   <div class="wrapper">
     <div class="header">
       {{>header page="appconfig"}}
     </div><!-- header ended -->
-    <div class="content">
+    {{#ifValue config.general.disableConfigUI true}}
+      <div class="content locked">
+    {{else}}
+      <div class="content">
+    {{/ifValue}}
       <div class="centerColumn pM wrapper ">
         <div id="itemList" class="content pM scroller" style="border: 0px solid yellow;">
 
@@ -49,7 +76,7 @@
 
           <table class="wide" border=0>
             <TR>
-              <td class="vmid tableheaderText">{{lang 'config.general'}}</td>
+              <td class="vmid tableheaderText">{{lang 'config.general'}} </td>
               <td class="vmid tableheaderHelp aright" title="{{lang 'general.help'}}" onClick="help('config');" onmouseover="tip('{{lang 'hover.help'}}');"><i class="far fa-question-circle"></i>&nbsp;</td>
             </TR>
           </table>
@@ -65,7 +92,7 @@
               </td>
             </tr>
             -->
-            <tr>
+
               <td width="40%">
                 <span class="spxConfigHead">Config file</span>
               </td>
@@ -153,19 +180,50 @@
                 <input type="text" class="wide bg_grey15 cfg" placeholder="Dataroot folder" name="general[dataroot]" value="{{config.general.dataroot}}">
               </td>
             </tr>
+            <tr onmouseover="tip('{{lang 'hover.preview'}}');">
+              <td class="vtop">
+                <span class="spxConfigHead">{{lang 'config.preview'}}</span>
+              </td>
+              <td>
+                <select class="wide drop bg_grey15" name="general[preview]">
+                  <!-- error, warn, info, verbose, debug -->
+                  <option value="next" disabled  {{#ifValue config.general.preview "next"    }}selected{{/ifValue}}>Preview next item on play</option> 
+                  <option value="selected" {{#ifValue config.general.preview "selected"}}selected{{/ifValue}}>Preview selected item on focus</option><!-- this is the default -->
+                  <option value="none" {{#ifValue config.general.preview "none"}}selected{{/ifValue}}>Disable preview</option>
+                </select>
+                </P>
+              </td>
+            </tr>
+            <tr onmouseover="tip('{{lang 'hover.resolution'}}');">
+              <td class="vtop">
+                <span class="spxConfigHead">{{lang 'config.resolution'}}</span>
+              </td>
+              <td>
+                <select class="wide drop bg_grey15" name="general[resolution]">
+                  <!-- error, warn, info, verbose, debug -->
+                  <option value="HD" {{#ifValue config.general.resolution "HD"}}selected{{/ifValue}}>HD (1080p)</option> <!-- this is the default -->
+                  <option value="4K" {{#ifValue config.general.resolution "4K"}}selected{{/ifValue}}>4K (2160p)</option>
+                </select>
+                <P class="spxConfigHead" style="white-space: normal; line-height: 100%; opacity:0.5; margin-top: 0.2em; margin-bottom: 0.6em;"><small>
+                  {{lang 'config.resolutioninfo'}}
+                  </small>
+                </P>
+              </td>
+            </tr>
+            <!-- Removed in 1.1.2
             <tr onmouseover="tip('{{lang 'hover.htmlfolder'}}');">
               <td width="40%" class="vtop">
-                <span class="spxConfigHead">GC {{lang 'config.templateroot'}} *</span>
+                <span class="spxConfigHead">{{lang 'config.templateroot'}} *</span>
               </td>
               <td>
                 <input type="text" class="wide bg_grey15 cfg" placeholder="Template folder for browsing" name="general[templatefolder]" value="{{config.general.templatefolder}}">
-                <P class="spxConfigHead" style="white-space: normal; line-height: 100%; opacity:0.5;"><small><BR>
+                <P class="spxConfigHead" style="white-space: normal; line-height: 100%; opacity:0.5; margin-top: 0.2em; margin-bottom: 0.6em;"><small>
                  {{lang 'config.templatepathinfo'}}
                   </small>
                 </P>
-                <!--  -->
               </td>
             </tr>
+            -->
 
 
             <!-- external audio player is disabled:
@@ -186,8 +244,10 @@
               </td>
             </tr>
             audio player -->
-            
           </table>
+
+
+
 
           <BR><BR>
           <table class="wide" border=0>
@@ -219,6 +279,27 @@
             -->
 
           </table>
+
+          <BR><BR>
+          <table class="wide" border=0>
+            <TR>
+              <td class="vmid tableheaderText">API</td>
+              <td class="vmid tableheaderHelp aright" title="{{lang 'general.help'}}" onClick="help('api');" onmouseover="tip('{{lang 'hover.help'}}');"><i class="far fa-question-circle"></i>&nbsp;</td>
+            </TR>
+          </table>
+          <hr class="h2hr"><!-- =========================================== -->
+          <table style="width: 100%;" cellspacing="5" border="0">
+            <tr onmouseover="tip('API Commands');">
+              <td width="40%">
+                <a href="/api/v1/" target="_api"><span style="border-bottom: 1px dashed rgb(0, 140, 255);" class="spxConfigHead">API endpoints</span></a>
+              </td>
+              <td>
+                  <input type="text" class="wide bg_grey15 cfg" style="border: 1px dashed rgba(0, 140, 255, 0.507); background-color: #575757;" placeholder="List of API endpoints" id="apiLink" value="">
+                </P>
+              </td>
+            </tr>
+          </table>
+
 
           <BR><BR>
           <table class="wide" border=0>
@@ -355,6 +436,22 @@
 
 
                         {{#ifValue ftype "button"}}
+                          <!-- something like click here -->
+                          <tr onmouseover="tip('{{lang 'hover.text'}}');">
+                            <td><span class="spxConfigHead">{{lang 'config.buttontext'}}</span></td>
+                            <td>
+                              <input type="text" class="wide bg_grey15 cfg" placeholder="Caption" name="globalExtras[CustomControls][{{@index}}][text]" value="{{text}}">
+                              </td>
+                          </tr>
+
+                          <tr onmouseover="tip('{{lang 'hover.fcall'}}');">
+                            <td><span class="spxConfigHead">{{lang 'config.functionhandler'}}</span></td>
+                            <td><input type="text" class="wide bg_grey15 cfg" placeholder="clickHandler()" name="globalExtras[CustomControls][{{@index}}][fcall]" value="{{fcall}}"></td>
+                          </tr>
+                        {{/ifValue}}
+
+                        {{#ifValue ftype "selectbutton"}}
+                          <!-- something like choose an item here -->
                           <tr onmouseover="tip('{{lang 'hover.text'}}');">
                             <td><span class="spxConfigHead">{{lang 'config.buttontext'}}</span></td>
                             <td>
@@ -370,6 +467,7 @@
 
 
                         {{#ifValue ftype "togglebutton"}}
+                          <!-- something like turn it on or off -->
                           <tr>
                             <td><span class="spxConfigHead">{{lang 'config.buttontexts'}}</span></td>
                             <td>
@@ -475,6 +573,9 @@
     var RendererUrl = location.protocol+'//'+location.hostname+(location.port ? ':'+location.port: '') + '/renderer/';
     document.getElementById('rendererLink').value = RendererUrl;
 
+    var APIUrl = location.protocol+'//'+location.hostname+(location.port ? ':'+location.port: '') + '/api/v1/';
+    document.getElementById('apiLink').value = APIUrl;
+
      // COLLAPSIPLE HANDLERS
       var coll = document.getElementsByClassName("collapsible");
       var i;
@@ -502,6 +603,7 @@
 
     // See spx_gc.js
     function pageInit(){
+      heartbeat(203); // page identifier
       spxInit('');
     }
   </script>
