@@ -1,8 +1,125 @@
 
-# SPX-GC Release Notes
+# SPX Release Notes
 > Most recent updates are at the top.
 
+<BR>
+
+## WORK IN PROGRESS
+
+> List updated Jun 20 2022
+
+**⚠ PLEASE UNDERSTAND:** Features and changes below may not fully work as the source code is constantly under development. For a stable and more tested version, please use published binary releases below.
+
+**Completed items**:
+* (none)
+
+**Waiting**:
+* Rundown Variables (does not remove prVar from profile if no users)
+        
+<BR>
+
 ---
+
+<BR>
+
+Published releases:
+
+## **1.1.2** (Jun 20 2022)
+* >See also [Latest changes Knowledge Base article](https://spxgc.tawk.help/article/latest-changes) for selected feature highlights.
+- Added API endpoint `getprojects` that returns all project names in SPX.
+- Added API edpoint `getrundowns?project=MyProject` that returns all rundowns of given project.
+- Added width and height url params to renderer (`/renderer?width=1000&height=500&preview=true`).
+- Added a link to API endpoint list to app config.
+- Added `disableConfigUI` boolean to config.json. If `true` config menu is hidden and config page gets locked.
+- Added `allowstats` boolean config flag. If `false` anonymous user stats posting is disabled.
+- Added `registration{}` to config and a menu option for it (url `/register`).
+- Added `open template folder` button to rundown item editor (mostly to help template developers). 
+- Added function to change `out` mode of an opened rundown item. (Change duration, for instance)
+- Added function to change `webplayout` layer of an opened rundown item. 
+- Added `color` ftype and a color picker UI into the template item editor.
+- Added `spacer` ftype.
+- Added better error messages if template file is not found.
+- Added preview: `none` option to configuration
+- Fixed a major path detection bug that appeared after re-importing a template and prevented importing more templates (before server restart). 
+- Fixed a minor bug in filelist field (did not add trailing "/" in filepath).
+- Fixed a bug in rundown item duplication routine (when clicking on the icon - had a clash with preview function).
+- Fixed a "play duplicated rundown item" -bug.
+- Fixed a spacebar bug (play) after editing several rundown items.
+- Fixed "import CSV" functionality to generate a bunch of items onto the rundown in one go.
+- Changed `spxgc-ip-address` to `spx-ip-address`
+- Improved preview mechanism (prevent subsequent previews of the same item).
+- Improved UI by reverting gcinput margin-top fixed back to 5px from zero.
+- Improved controller UX / speed by doing init with DOMcontentLoaded rather than onLoad event.
+- Improved template import error handler to prevent SPX crash when errors in template's JS-code. 
+- Improved error handling and error message displays.
+- Binary packages v1.1.2:
+    [Windows](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.1/SPX_1_1_2_win64.zip),
+    [Linux](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.1/SPX_1_1_2_linux64.zip),
+    [Mac](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.1/SPX_1_1_2_macos64.zip)
+
+
+
+## **1.1.0** (Feb 23 2022)
+* >See also [Latest changes Knowledge Base article](https://spxgc.tawk.help/article/latest-changes) for selected feature highlights.
+- Changed default port to **5656** to avoid clash with Apple Airplay receiver process. (Thanks Chris 'Lower' Fenwick, for in-depth troubleshooting 😉)
+- Added preview functionality and required UI changes. Preview functionality is **very much WIP** and `Take-next-on-play` -preview mode is disabled due to bugs.
+- Added "renderer options" area below the renderer to move local renderer to a popup window. Renderer options area also has buttons to copy Program and Preview URLs.
+- Added 4K support to app config and renderer(s). Please note, most templates are done for fixed HD resolution and may appear in 1/4th size in the output.
+- Added filtering to Projects view (visible when there are 5 projects or more)
+- Added `/api/v1/controlRundownItemByID` -API endpoint (see http://localhost:5656/api/v1)
+- Added `/api/v1/panic` -API endpoint (see http://localhost:5656/api/v1)
+
+- Added "disable" toggle to CasparCG servers to temporarily prevent playout commands sending.
+- Added recent files to the main dropdown menu (saved to config.json)
+- Improved `/api/v1/invokeTemplateFunction` -API endpoint with url encoded strings.
+- Improved startup sequence on macOS
+- Improvements in various file reading / writing functions. Overall stability and cleanup.
+- Improved locale files (english, finnish, portuguese, dutch)
+- Improved "links to other stuff" globalExtra from config/createConfig to a plugin in ASSETS/plugins/spxLinks/
+- Improved file browsers to skip dot-files (".file.ext", mostly on mac)
+- Bug fix: a cross platform issue in the template browser navigation mechanism refactored.
+- Binary packages v1.1.0:
+    [Windows](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.1/SPX_1_1_0_win64.zip),
+    [Linux](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.1/SPX_1_1_0_linux64.zip),
+    [Mac](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.1/SPX_1_1_0_macos64.zip)
+
+<br>
+
+## **1.0.15** (Oct 24 2021)
+- Renamed the app from "SPX-GC" to "SPX". Website: http://spx.graphics
+- Added General Settings > Static Background Image to Project Settings (feature suggested by Rotem Kish)
+- Added rundown item rename functionality to the ID-button
+- Added "import CSV file" option to rundown > add template dialog
+- Added help section to Knowledge Base and linked help() -function to those
+- Added relative path (using template's root folder) filelist option, see README.
+- Added "imported timestamp" to profile items for future version comparisions on the rundowns.
+- Improved performance by prioritizing memory usage over disk I/O (multiple code changes)
+- Improved initialization and startup folder detection
+- Improved project file management by removing absolute path reference
+- Fixed re-import bug (absolute file path was invalid)
+- Binary packages v1.0.15:
+    [Windows](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX_1_0_15_win64.zip),
+    [Linux](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX_1_0_15_linux64.zip),
+    [Mac](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX_1_0_15_linux64.zip)
+
+<BR>
+
+## **1.0.14** (Oct 01 2021)
+- Added functionality required by "SPX-GC CasparCG MediaPlayer -extension" (CCG commands)
+- Added tooltips to template fields in the editor view of the rundown
+- Added `/feedproxy` helper API-endpoint for CORS data sources with "SPX-GC SocialPlayout -extension".
+- Changed the rundown autoScroll parameters (to block: nearest, behavior: auto)
+- Fixed template re-import functionality (in project settings)
+- Fixed the "invisible rundown item -bug" when a template without DataFields was added
+- Added scalable webrender pop-up window command to controller menu
+- Added export CSV-file option to template editor (import function will be added in 1.0.15)
+- Disabled Chrome autostart by default in config.json ("launchchrome": false)
+- Binary packages v1.0.14:
+    [Windows](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX-GC_1_0_14_win64.zip),
+    [Linux](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX-GC_1_0_14_linux64.zip),
+    [Mac](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX-GC_1_0_14_linux64.zip)
+
+<BR>
 
 ## **1.0.13** (Apr 27 2021)
 - Fixed a complex rundown issue when items duplicated + sorted. (Bug found right after v.1.0.12 release)
@@ -11,6 +128,7 @@
     [Linux](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX-GC_1_0_13_linux64.zip),
     [Mac](https://storage.googleapis.com/spx-gc-bucket-fi/installers/1.0/SPX-GC_1_0_13_linux64.zip)
 
+<BR>
 
 ## **1.0.12** (Apr 25 2021)
 - Added new direct API commands, such as `invokeTemplateFunction` to enable custom template function triggering from StreamDeck

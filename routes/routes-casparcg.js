@@ -13,16 +13,57 @@ const open = require('open'); // open url in browser
 
 const ip = require('ip')
 const ipad = ip.address(); // my ip address
-const port = config.general.port || 5000;
+const port = config.general.port || 5656;
+
+const PlayoutCCG = require('../utils/playout_casparCG.js');
+
+// function getAllMediaFiles(serverName='') {
+//   this.pukkaa('OVERLAY', function(error, data){
+//       console.log('Received ALKAA------------' + data + "LOPPUI--------------")
+//       return data
+//   })
+// }
+
+
 
 
 // ROUTES CCG -----------------------------------------------------------------------------------
-router.get('/', function (reg, res) {
+router.get('/', function (req, res) {
   res.send('Nothing here. Go away!');
 });
 
-router.get('/system', function (reg, res) {
+router.get('/system', function (req, res) {
   res.send('Nothing here. Get lost.');
+});
+
+router.get('/requestInfo', async (req, res) => {
+  // Private API endpoint.
+  // http://localhost:5656/CCG/requestInfo?server=OVERLAY&command=CLS
+  // Try commands "INFO", "INFO 1", "CLS"
+  // These require scanner.exe be running on the server
+  // Response is plain text but some of them can be parsed as XML... 
+  // See https://github.com/CasparCG/help/wiki/AMCP-Protocol
+  // This creates a new temporary tcp/ip connection for the request.
+  var SERVER  = req.query.server;   // ?server=OVERLAY
+  var COMMAND = req.query.command;  // &command=INFO
+  // console.log('requestInfo from ' + SERVER + ', cmd: ' + COMMAND);
+  const CCGHost = global.CCGSockets[PlayoutCCG.getSockIndex(SERVER)].spxhost;
+  const CCGPort = global.CCGSockets[PlayoutCCG.getSockIndex(SERVER)].spxport;
+  const net = require('net')
+  CasparRequest = new net.Socket();
+  CasparRequest.connect(CCGPort, CCGHost, function () {
+    CasparRequest.write(COMMAND + '\r\n');
+    CasparRequest.on('data', function (data) {
+      res.set('Content-Type', 'text/plain'); // format
+      res.status(200).send(data);
+      CasparRequest.destroy();
+    });
+
+    CasparRequest.on('error', function (error) {
+      return res.status(500).send(error);
+      CasparRequest.destroy();
+    });
+  });
 });
 
 
@@ -52,7 +93,8 @@ router.get('/system/:data', (req, res) => {
       break;
 
     case 'TEMPLATEFOLDER':
-      directoryPath = path.normalize(config.general.templatefolder);
+      // directoryPath = path.normalize(config.general.templatefolder);
+      directoryPath = path.join(spx.getStartUpFolder(), 'ASSETS', 'templates');
       require('child_process').exec('start "" ' + directoryPath);
       break;
 
@@ -90,7 +132,7 @@ router.get('/control/:data', (req, res) => {
   res.sendStatus(200);
 
   if (!spx.CCGServersConfigured){   return  } // exit early, no need to do any CasparCG work
-  
+
   var DataStr = "";
   const directoryPath = path.normalize(config.general.dataroot);
   let profilefile = path.join(directoryPath, 'config', 'profiles.json');
@@ -109,6 +151,7 @@ router.get('/control/:data', (req, res) => {
       GFX_Laye = eval("obj.templates." + data.element + ".layer");
     }
   }
+
   logger.debug('CCG/Control - Profile ' + data.profile + "', Template: '" + GFX_Teml, "', CasparCG: " + GFX_Serv + ", " + GFX_Chan + ", " + GFX_Laye);
 
   if (data.command == "ADD" || data.command == "UPDATE") {
@@ -156,6 +199,7 @@ router.get('/control/:data', (req, res) => {
 
 
 router.get('/controljson/:data', (req, res) => {
+
   data = JSON.parse(req.params.data);
   logger.info('CCG/controljson ' + JSON.stringify(data));
   res.sendStatus(200);
@@ -218,6 +262,33 @@ router.get('/testfunction', (req, res) => {
 });
 
 
+router.post('/disable', async (req, res) => {
+  // Added in 1.1.0. Set "disabled" state of the given CasparCG server
+  // This only affects playback commands. Initialization works normally.
+  logger.verbose('CasparCG server ' + req.body.server + ' disabled to ' + req.body.disabled);
+  try {
+    var ConfigFile = global.configfileref;
+    var ConfigData = await spx.GetJsonData(ConfigFile);
+    if (ConfigData.casparcg.servers) {
+      ConfigData.casparcg.servers.forEach((serverItem,index) => {
+        if (serverItem.name == req.body.server) {
+          serverItem.disabled = req.body.disabled
+        }
+      });
+    }
+    global.config = ConfigData; // update mem version also
+    await spx.writeFile(ConfigFile,ConfigData);
+    let response = ['Config changed']
+    res.status(200).send(response); // ok 200 AJAX RESPONSE
+  } catch (error) {
+      console.error('ERROR', error);
+      let errmsg = 'Server error in CCG disable [' + error + ']';
+      logger.error(errmsg);
+      res.status(500).send(errmsg)  // error 500 AJAX RESPONSE
+  };
+});
+
+
 
 // Create all required Socket Connections for CasparCG servers specified in config.json
 const net = require('net')
@@ -236,7 +307,9 @@ config.casparcg.servers.forEach((element,index) => {
   eval(CurCCG);
   CurCCG = new net.Socket();
   global.CCGSockets.push(CurCCG); // --> PUSH Socket object to a global array for later use
-  CurCCG.spxname = CurName; // give each entry a name for later searching!
+  CurCCG.spxname = CurName; // save each entry a name for later searching!
+  CurCCG.spxhost = CurHost; // save each entry a host for later searching! (v.1.0.14)
+  CurCCG.spxport = CurPort; // save each entry a port for later searching! (v.1.0.14)
 
   CurCCG.connect(CurPort, CurHost, function () {
     ServerData.push({ name: CurName, host: CurHost, port: CurPort });
@@ -253,7 +326,7 @@ config.casparcg.servers.forEach((element,index) => {
     logger.verbose('GC received data from CasparCG ' + CurName + ': ' + data);
 
     // we must parse the data so we can evaluate it...
-    let CCG_RETURN_TEXT = String(data); // convert return object to string
+    let CCG_RETURN_TEXT = String(data).replace('\r','').replace('\n',''); // convert return object to string, strip \r\n
     let CCG_RETURN_CODE = CCG_RETURN_TEXT.substring(0, 2); // first two chars
     switch (CCG_RETURN_CODE) {
       case "20":
@@ -261,8 +334,8 @@ config.casparcg.servers.forEach((element,index) => {
         break;
 
       case "40":
-        logger.error('Error in CasparCG server ' + CurName + ': [' + CCG_RETURN_TEXT + ']');
-        logger.debug('Verify CasparCG\'s (' + CurName + ') access to templates on SPX-GC server at ' + spx.getTemplateSourcePath());
+        logger.error(CurName + ' CasparCG response: ' + CCG_RETURN_TEXT );
+        logger.debug('Verify CasparCG\'s (' + CurName + ') access to templates on SPX server at ' + spx.getTemplateSourcePath());
         data = { spxcmd: 'updateStatusText', status: 'Error in comms with ' + CurName + '.' };
         io.emit('SPXMessage2Client', data);
         break;
@@ -274,8 +347,7 @@ config.casparcg.servers.forEach((element,index) => {
         break;
 
       default:
-        logger.warn('Warning ' + CurName + ": " + CCG_RETURN_TEXT);
-        console.log('Unknown status value ' + CCG_RETURN_CODE);
+        logger.error('Unknown status value ' + CurName + ' - ' + CCG_RETURN_CODE + ' - ' + CCG_RETURN_TEXT);
         break;
     }
 
@@ -294,7 +366,7 @@ config.casparcg.servers.forEach((element,index) => {
     io.emit('SPXMessage2Client', data);
     data = { spxcmd: 'updateStatusText', status: 'Connection to ' + CurName + ' was closed.' };
     io.emit('SPXMessage2Client', data);
-    logger.verbose('GC connection to CasparCG \'' + CurName + '\' closed (' + CurHost + ':' + CurPort + ').');
+    logger.verbose('SPX connection to CasparCG "' + CurName + '" closed (' + CurHost + ':' + CurPort + ').');
   });
 
   CurCCG.on('error', function (err) {
@@ -304,7 +376,7 @@ config.casparcg.servers.forEach((element,index) => {
     data = { spxcmd: 'updateStatusText', status: 'Communication error with ' + CurName + '.' };
     io.emit('SPXMessage2Client', data);
 
-    logger.warn('GC socket error with CasparCG server ' + CurName + '. CasparCG running?\n', err);
+    logger.warn('SPX connection error with "' + CurName + '". Is CasparCG running? (' + err +')');
   });
 });
 }; // end if 
