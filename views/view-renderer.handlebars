@@ -353,6 +353,14 @@
                     document.getElementById('layer' + LayerNro).contentWindow.next();
                     break;
 
+                case 'prevTemplate':
+                    // set callback function to the iframe and then load src to it.
+                    // if (!allowLayerControl(data.webplayout)) return; // check layer param
+                    LayerNro = validateLayerNro(data.webplayout);
+                    if (!LayerNro) { return }
+                    document.getElementById('layer' + LayerNro).contentWindow.prev();
+                    break;
+
                 case 'updateTemplate':
                     setTimeout(function(){ updateLayer(data.webplayout,data.fields); }, 10);
                     break;
