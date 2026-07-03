@@ -1623,10 +1623,15 @@ function moveFocus(nro) {
 
 function nextItem(itemrow='') {
     // Next / continue command.
-    
+
     if (!itemrow) {
         // itemrow not given, get focused row
         itemrow = getFocusedRow();
+    }
+
+    // Guard: only allow nextItem on items that are currently on air
+    if (itemrow.getAttribute('data-spx-onair') != 'true') {
+        return;
     }
 
     data = {};
@@ -1649,6 +1654,7 @@ function nextItem(itemrow='') {
     } else {
         // console.log('Steps left: ' + stepsleft + ', continuing item...');
         data.command = 'next';
+        setMasterButtonStates(itemrow);
     }
 
     working('Sending ' + data.command + ' request.');
