@@ -197,6 +197,12 @@
 
         } // runAnimationNEXT
 
+        function runAnimationPREV() {
+            // Step 2 -> Step 1: simplest correct behavior is to reset and replay the IN animation.
+            resetAnimationState();
+            runAnimationIN();
+        } // runAnimationPREV
+
         function runAnimationOUT() {
 
             var timelineOut = anime.timeline({
