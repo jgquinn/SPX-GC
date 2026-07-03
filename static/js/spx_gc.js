@@ -1666,6 +1666,39 @@ function nextItem(itemrow='') {
 
 } // nextItem
 
+function prevItem(itemrow='') {
+    // Previous command. Mirrors nextItem() but moves backward through steps.
+
+    if (!itemrow) {
+        // itemrow not given, get focused row
+        itemrow = getFocusedRow();
+    }
+
+    var stepsVal = itemrow.querySelector('input[name="RundownItem[steps]"]').value || 0;
+    var steps = parseInt(stepsVal);
+    var stepsleft = parseInt(itemrow.getAttribute('data-spx-stepsleft'));
+
+    if (stepsleft >= steps) {
+        // Already at the first step, nothing to go back to.
+        return;
+    }
+
+    data = {};
+    data.datafile      = document.getElementById('datafile').value;
+    data.epoch         = itemrow.getAttribute('data-spx-epoch');
+    data.command       = 'prev';
+
+    stepsleft = stepsleft + 1;
+    itemrow.setAttribute('data-spx-stepsleft', stepsleft);
+
+    working('Sending ' + data.command + ' request.');
+    ajaxpost('/gc/playout', data);
+
+    document.getElementById('MasterCONTINUE').classList.remove('disabled');
+    setMasterButtonStates(itemrow);
+
+} // prevItem
+
 function previewItem(itemrow='') {
     // Added in 1.1.0
     // console.log('Itemrow: ', itemrow);
@@ -2282,12 +2315,14 @@ function setMasterButtonStates(itemrow, debugMessage='') {
     let TOGGLEBUTTON = document.getElementById('MasterTOGGLE');
     let UPDATEBUTTON = document.getElementById('MasterUPDATE');
     let CONTINBUTTON = document.getElementById('MasterCONTINUE');
+    let PREVBUTTON = document.getElementById('MasterPREVIOUS');
 
     if (document.querySelectorAll('.itemrow').length<1){
         // no items on page, so disable buttons and bale out
-        if (TOGGLEBUTTON) {TOGGLEBUTTON.classList.add('disabled')}; 
-        if (UPDATEBUTTON) {UPDATEBUTTON.classList.add('disabled')}; 
-        if (CONTINBUTTON) {CONTINBUTTON.classList.add('disabled')}; 
+        if (TOGGLEBUTTON) {TOGGLEBUTTON.classList.add('disabled')};
+        if (UPDATEBUTTON) {UPDATEBUTTON.classList.add('disabled')};
+        if (CONTINBUTTON) {CONTINBUTTON.classList.add('disabled')};
+        if (PREVBUTTON) {PREVBUTTON.classList.add('disabled')};
         return
     }
 
@@ -2315,9 +2350,17 @@ function setMasterButtonStates(itemrow, debugMessage='') {
     // console.log('Onair', onair, 'Changed', chngd, 'Steps', steps );
 
     // CONTINUE
-    CONTINBUTTON.classList.add('disabled'); 
+    CONTINBUTTON.classList.add('disabled');
     if (stepsleft > 1 && onair ) {
         setTimeout(function () { CONTINBUTTON.classList.remove('disabled'); }, 3);
+    }
+
+    // PREVIOUS
+    if (PREVBUTTON) {
+        PREVBUTTON.classList.add('disabled');
+        if (stepsleft < steps && onair) {
+            setTimeout(function () { PREVBUTTON.classList.remove('disabled'); }, 3);
+        }
     }
 
     // PLAY - STOP TOGGLE
