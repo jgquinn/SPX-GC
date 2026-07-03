@@ -612,6 +612,11 @@ function checkKey(e) {
                     if (e.shiftKey) {
                         // Shift + Space = PLAY/STOP
                         playItem();
+                    } else if (e.ctrlKey) {
+                        // Ctrl + Space = PREVIOUS
+                        prevItem();
+                        e.preventDefault();
+                        break;
                     } else {
                         let item = getFocusedRow();
                         // Space = PLAY/CONTINUE/STOP
@@ -644,10 +649,20 @@ function checkKey(e) {
                     e.preventDefault();
                     break;
         
+                case 37: // left arrow
+                    prevItem();
+                    e.preventDefault();
+                    break;
+
                 case 38: // up
                     moveFocus(-1);
                     break;
-        
+
+                case 39: // right arrow
+                    nextItem();
+                    e.preventDefault();
+                    break;
+
                 case 40: // down
                     moveFocus(1);
                     break;
