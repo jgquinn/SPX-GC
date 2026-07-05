@@ -186,8 +186,29 @@
         } // runAnimationNEXT
 
         function runAnimationPREV() {
-            // Step 2 -> Step 1: simplest correct behavior is to replay the IN animation.
-            runAnimationIN();
+
+            var timelinePrev = anime.timeline({
+                easing:   'easeInOutCubic',
+                duration: 800
+            })
+
+            .add({
+                targets:    ['#titleBox1'],
+                translateY: '0%'
+            },0)
+
+            .add({
+                targets:    ['#titleBox2'],
+                translateY: '0%',
+                opacity:    0
+            },0)
+
+            .add({
+                targets:    ['#title2'],
+                opacity:    {value: 0, duration: 50, easing: 'linear'},
+                clipPath:   { value: [clipNone, clipHCen], delay: 200},
+            },50)
+
         } // runAnimationPREV
 
         function runAnimationOUT() {
