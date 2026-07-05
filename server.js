@@ -78,7 +78,7 @@ app.use(express.static(path.resolve(spx.getStartUpFolder(),'ASSETS')))
 const ipad = ip.address();
 var pjson = require('./package.json');
 var packageversion = pjson.version;
-const vers = process.env.npm_package_version || packageversion || 'X.X.X';
+const vers = ( process.env.npm_package_version || packageversion || 'X.X.X' ) + '_2BC';
 global.vers = vers;
 global.excel = {'readtime':0, 'filename':'', 'data':''}; // used as Excel cache
 
